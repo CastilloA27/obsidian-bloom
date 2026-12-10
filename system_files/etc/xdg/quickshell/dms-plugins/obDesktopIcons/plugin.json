@@ -1,0 +1,12 @@
+{
+    "id": "obDesktopIcons",
+    "name": "Desktop Icons",
+    "description": "Obsidian Bloom: files and launchers from ~/Desktop as icons on the wallpaper",
+    "version": "0.1.0",
+    "author": "Obsidian Bloom",
+    "type": "desktop",
+    "capabilities": ["desktop-widget"],
+    "component": "./DesktopIcons.qml",
+    "icon": "folder",
+    "permissions": ["process"]
+}

@@ -14,5 +14,19 @@
       "restoreSpecialWorkspaceOnClick": true,
       "indicatorStyle": "circle"
     }
+  ],
+  "desktopWidgetInstances": [
+    {
+      "id": "dw_obicons",
+      "widgetType": "obDesktopIcons",
+      "name": "Desktop Icons",
+      "enabled": true,
+      "config": {
+        "displayPreferences": [
+          "DP-2"
+        ],
+        "syncPositionAcrossScreens": true
+      }
+    }
   ]
 }

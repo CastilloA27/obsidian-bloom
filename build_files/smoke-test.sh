@@ -63,6 +63,9 @@ for a in kitty fish dolphin; do command -v $a >/dev/null && pass "$a" || fail "$
 # 9. Games shelf plugin: manifest parses, helper runs and returns a JSON list
 GS=/etc/xdg/quickshell/dms-plugins/obGamesShelf
 python3 -c "import json;d=json.load(open('$GS/plugin.json'));assert d['type']=='launcher'" 2>/dev/null && [ -f $GS/GamesShelf.qml ] && pass "games shelf plugin" || fail "games shelf plugin broken"
+DI=/etc/xdg/quickshell/dms-plugins/obDesktopIcons
+python3 -c "import json;d=json.load(open('$DI/plugin.json'));assert d['type']=='desktop'" 2>/dev/null && [ -f $DI/DesktopIcons.qml ] && pass "desktop icons plugin" || fail "desktop icons plugin broken"
+for f in settings plugin_settings session; do python3 -c "import json;json.load(open('/usr/share/obsidian-bloom/dms/$f.json'))" 2>/dev/null && pass "dms seed $f.json" || fail "dms seed $f.json invalid"; done
 out=$(HOME=/tmp/gs-home /usr/libexec/obsidian-bloom/list-games 2>&1) && [ "$out" = "[]" ] && pass "list-games helper" || fail "list-games: $out"
 
 # 10. No COPR repos left enabled in the image

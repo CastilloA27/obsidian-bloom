@@ -12,6 +12,11 @@ for f in settings.json plugin_settings.json; do
         mkdir -p "$DMS_DIR" && cp "/usr/share/obsidian-bloom/dms/$f" "$DMS_DIR/$f"
     fi
 done
+# Desktop icons start top-left on the main monitor (DMS stores widget positions in its state dir)
+DMS_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/dms"
+if [ ! -e "$DMS_STATE/session.json" ]; then
+    mkdir -p "$DMS_STATE" && cp /usr/share/obsidian-bloom/dms/session.json "$DMS_STATE/session.json"
+fi
 if [ -f "$USER_CFG" ]; then
     exec /usr/bin/start-hyprland
 else
