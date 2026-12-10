@@ -1,3 +1,5 @@
+> **Status 2026-12-10:** fixed in the image (pending real-hardware test): P0 1, 3, 4, 5, 6; P0 2 (weekly build on; package going public); P1 GTK/Qt theming, stray Hyprland session, mouse accel, cups-pk-helper, Game Mode, keyboard snapping + cheat sheet. Still open: screen recorder (GPU Screen Recorder Flatpak), office suite / Vesktop (Flatpaks from Bazaar), /home backups.
+
 # Obsidian Bloom: daily-usability review (what to ADD)
 
 Reviewed 2026-12-10 against the repo (`Containerfile`, `build_files/`, `system_files/`, `PROGRESS.md`, `docs/SPEC.md`), the local image `localhost/obsidian-bloom:dev` (read-only `podman run`), and read-only checks on the host. Legend for "Verified?": **V-repo** = seen in repo files, **V-image** = seen inside the built image, **V-host** = seen on this PC, **Unverified** = inferred, needs a real session to confirm.

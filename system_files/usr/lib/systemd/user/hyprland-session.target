@@ -1,0 +1,9 @@
+[Unit]
+Description=Hyprland session (Obsidian Bloom)
+Documentation=man:systemd.special(7)
+# Brings up graphical-session.target (portals, DMS helpers) and runs XDG autostart:
+# Steam, KDE Connect, KWallet unlock (pam_kwallet_init), xdg-user-dirs. KDE-only entries stay off.
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target xdg-desktop-autostart.target
+After=graphical-session-pre.target
+Before=xdg-desktop-autostart.target

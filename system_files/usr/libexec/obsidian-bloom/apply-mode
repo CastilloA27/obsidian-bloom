@@ -13,9 +13,35 @@ link() { # target linkpath : replace only if missing or already one of our symli
         mkdir -p "$(dirname "$lnk")"; ln -sfn "$tgt" "$lnk"
     fi
 }
-ln -sfn "$T/kitty.conf" "$STATE/kitty-theme.conf"       # included by /etc/xdg/kitty/kitty.conf
-link "$T/gtk.css" "$CFG/gtk-4.0/gtk.css"
-link "$T/gtk.css" "$CFG/gtk-3.0/gtk.css"
+# kitty includes one fixed path (two includes of the same file is a parse error), so always link it there
+mkdir -p "$HOME/.local/state/obsidian-bloom"
+ln -sfn "$T/kitty.conf" "$HOME/.local/state/obsidian-bloom/kitty-theme.conf"
+# GTK: Plasma owns gtk.css (it rewrites it to import its colors at each Plasma login), so our colors
+# live in obsidian-bloom.css and gtk.css gets one import line, appended last so our rules win.
+# Plasma drops that line again on its next login, so each session keeps its own look.
+for g in gtk-3.0 gtk-4.0; do
+    css="$CFG/$g/gtk.css"
+    link "$T/gtk.css" "$CFG/$g/obsidian-bloom.css"
+    if [[ -L $css && $(readlink "$css") == /usr/share/obsidian-bloom/* ]]; then rm -f "$css"; fi  # older Obsidian Bloom link
+    if ! grep -qs "@import 'obsidian-bloom.css';" "$css"; then
+        mkdir -p "$CFG/$g"; printf "@import 'obsidian-bloom.css';\n" >> "$css"
+    fi
+done
 link "$T/qt6ct-colors.conf" "$CFG/qt6ct/colors/obsidian-bloom.conf"
+# qt6ct (Dolphin and other Qt apps in this session): created once if missing, never overwritten
+if [[ ! -e $CFG/qt6ct/qt6ct.conf ]]; then
+    cat > "$CFG/qt6ct/qt6ct.conf" <<EOF
+[Appearance]
+color_scheme_path=$CFG/qt6ct/colors/obsidian-bloom.conf
+custom_palette=true
+icon_theme=Papirus-Dark
+style=Breeze
+standard_dialogs=default
+
+[Fonts]
+fixed="JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+general="Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+EOF
+fi
 pkill -USR1 -x kitty 2>/dev/null || true                 # kitty reloads its config on SIGUSR1
 echo "$mode" > "$STATE/mode"

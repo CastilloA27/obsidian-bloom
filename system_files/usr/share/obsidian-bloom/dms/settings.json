@@ -28,5 +28,16 @@
         "syncPositionAcrossScreens": true
       }
     }
-  ]
+  ],
+  "frameEnabled": true,
+  "frameMode": "connected",
+  "frameThickness": 10,
+  "frameRounding": 23,
+  "frameLauncherEmergeSide": "bottom",
+  "frameLauncherArcExtender": true,
+  "acLockTimeout": 600,
+  "acMonitorTimeout": 900,
+  "acPostLockMonitorTimeout": 60,
+  "acSuspendTimeout": 0,
+  "lockBeforeSuspend": true
 }

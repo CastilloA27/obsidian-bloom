@@ -1,12 +1,18 @@
 #!/bin/bash
-# Starts Hyprland with the Obsidian Bloom defaults unless the user has their own config.
-# The user's ~/.config/hypr/hyprland.lua (if present) always wins.
+# Starts Hyprland with the Obsidian Bloom defaults. First login creates ~/.config/hypr/hyprland.lua,
+# a small file that loads the system defaults plus DMS Settings' files; an existing file is never touched.
 USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
 SYS_CFG=/usr/share/obsidian-bloom/hypr/hyprland.lua
 
 # First login only: give DMS the Obsidian Bloom theme, fonts and an auto-hiding bottom dock.
 # Never touches an existing DMS config.
 DMS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/dms"
+if [ ! -e "$DMS_DIR/settings.json" ]; then
+    # Our defaults replace DMS's first-run setup, so mark its welcome and "What's New" pages as seen.
+    # (A later DMS release line still shows its own What's New once.)
+    ver=$(grep -oE '^[0-9]+\.[0-9]+' /usr/share/quickshell/dms/VERSION 2>/dev/null)
+    mkdir -p "$DMS_DIR" && touch "$DMS_DIR/.firstlaunch" ${ver:+"$DMS_DIR/.changelog-$ver"}
+fi
 for f in settings.json plugin_settings.json; do
     if [ ! -e "$DMS_DIR/$f" ]; then
         mkdir -p "$DMS_DIR" && cp "/usr/share/obsidian-bloom/dms/$f" "$DMS_DIR/$f"
@@ -17,8 +23,22 @@ DMS_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/dms"
 if [ ! -e "$DMS_STATE/session.json" ]; then
     mkdir -p "$DMS_STATE" && cp /usr/share/obsidian-bloom/dms/session.json "$DMS_STATE/session.json"
 fi
-if [ -f "$USER_CFG" ]; then
-    exec /usr/bin/start-hyprland
-else
-    exec /usr/bin/start-hyprland -- --config "$SYS_CFG"
+HYPR_DIR=$(dirname "$USER_CFG")
+if [ ! -e "$USER_CFG" ]; then
+    mkdir -p "$HYPR_DIR" && cp /usr/share/obsidian-bloom/hypr/user-template/hyprland.lua "$USER_CFG"
 fi
+# DMS Settings writes these; empty ones keep the require lines working until it does
+mkdir -p "$HYPR_DIR/dms"
+for f in outputs layout input cursor windowrules binds-user; do
+    [ -e "$HYPR_DIR/dms/$f.lua" ] || echo "-- Managed by DMS Settings" > "$HYPR_DIR/dms/$f.lua"
+done
+
+if [ -f "$USER_CFG" ]; then
+    /usr/bin/start-hyprland
+else
+    /usr/bin/start-hyprland -- --config "$SYS_CFG"
+fi
+rc=$?
+# Session over: stop the session target so the next login starts clean
+systemctl --user stop hyprland-session.target graphical-session.target 2>/dev/null
+exit $rc

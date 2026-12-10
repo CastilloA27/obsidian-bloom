@@ -12,7 +12,7 @@ v=$(/usr/bin/Hyprland --version 2>&1 | head -1)
 [[ $v == *"${HYPRLAND_TAG#v}"* ]] && pass "Hyprland $v" || fail "Hyprland version: $v (want $HYPRLAND_TAG)"
 
 # 2. No missing shared libraries in anything we built
-for b in /usr/bin/Hyprland /usr/bin/hyprctl /usr/lib64/hyprland/plugins/hyprbars.so /usr/lib64/hyprland/plugins/snap-assist.so \
+for b in /usr/bin/Hyprland /usr/bin/hyprctl /usr/bin/hyprland-dialog /usr/lib64/hyprland/plugins/hyprbars.so /usr/lib64/hyprland/plugins/snap-assist.so \
          /usr/libexec/xdg-desktop-portal-hyprland /usr/bin/quickshell; do
     if [ ! -e "$b" ]; then fail "missing $b"; continue; fi
     missing=$(ldd "$b" 2>/dev/null | grep 'not found')
@@ -68,7 +68,13 @@ python3 -c "import json;d=json.load(open('$DI/plugin.json'));assert d['type']=='
 for f in settings plugin_settings session; do python3 -c "import json;json.load(open('/usr/share/obsidian-bloom/dms/$f.json'))" 2>/dev/null && pass "dms seed $f.json" || fail "dms seed $f.json invalid"; done
 out=$(HOME=/tmp/gs-home /usr/libexec/obsidian-bloom/list-games 2>&1) && [ "$out" = "[]" ] && pass "list-games helper" || fail "list-games: $out"
 
-# 10. No COPR repos left enabled in the image
+# 10. Session plumbing from the usability review
+[ -f /usr/lib/systemd/user/hyprland-session.target ] && pass "hyprland-session.target" || fail "hyprland-session.target missing"
+grep -q 'FileChooser=kde' /etc/xdg/xdg-desktop-portal/hyprland-portals.conf && pass "portal prefs" || fail "portal prefs missing"
+rpm -q cups-pk-helper >/dev/null && pass "cups-pk-helper" || fail "cups-pk-helper missing"
+ls /usr/share/wayland-sessions/ | grep -qx 'hyprland.desktop' && fail "bare Hyprland session still listed" || pass "only Obsidian Bloom + Plasma sessions"
+
+# 11. No COPR repos left enabled in the image
 ls /etc/yum.repos.d/ | grep -qi avengemedia && fail "COPR repo files left in image" || pass "no COPR repos left"
 
 [ $FAIL -eq 0 ] && echo "SMOKE TEST PASSED" || { echo "SMOKE TEST FAILED"; exit 1; }

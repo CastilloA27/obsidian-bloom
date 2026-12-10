@@ -145,6 +145,7 @@ hl.config({
         kb_layout = "us",
         follow_mouse = 2,      -- focus follows click, like a classic desktop
         sensitivity = 0,
+        accel_profile = "flat", -- raw 1:1 mouse input (set DPI on the mouse itself)
         numlock_by_default = true,
     },
 })
@@ -187,7 +188,7 @@ hl.window_rule({ name = "float-all", match = { class = ".*" }, float = true })
 hl.window_rule({ name = "center-new", match = { class = ".*", float = true }, center = true })
 hl.window_rule({
     name = "games-immediate",
-    match = { class = "^(steam_app_.*|gamescope|Fortnite.*)$" },
+    match = { class = "^(steam_app_.*|gamescope|(?i:fortnite.*))$" }, -- Proton reports fortniteclient-win64-shipping.exe
     immediate = true,
     no_blur = true,
     no_anim = true,
@@ -213,6 +214,12 @@ hl.bind(mod .. " + V",      hl.dsp.exec_cmd("dms ipc call clipboard toggle"))
 hl.bind(mod .. " + L",      hl.dsp.exec_cmd("dms ipc call lock lock"))
 hl.bind(mod .. " + X",      hl.dsp.exec_cmd("dms ipc call powermenu toggle"))
 hl.bind("ALT + F4",         hl.dsp.window.close())
+-- Screenshots (Windows-style); saved to ~/Pictures/Screenshots and copied to the clipboard by DMS
+hl.bind("Print",              hl.dsp.exec_cmd("dms screenshot full"))
+hl.bind("SUPER + SHIFT + S",  hl.dsp.exec_cmd("dms screenshot region"))
+hl.bind("ALT + Print",        hl.dsp.exec_cmd("dms screenshot window"))
+-- Keybind cheat sheet
+hl.bind("SUPER + slash",      hl.dsp.exec_cmd("dms ipc call keybinds toggle hyprland"))
 hl.bind(mod .. " + up",     hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
 hl.bind(mod .. " + F",      hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))
 hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })

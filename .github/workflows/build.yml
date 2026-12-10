@@ -4,9 +4,10 @@ on:
   pull_request:
     branches:
       - main
-  # Daily schedule disabled: private repo has 2,000 free Actions minutes/month.
-  # schedule:
-  #   - cron: '05 10 * * *'
+  # Weekly rebuild so Bazzite updates (NVIDIA driver, kernel, security fixes) keep flowing.
+  # About 70 min per run, well inside the 2,000 free Actions minutes/month.
+  schedule:
+    - cron: '05 10 * * 1'
   push:
     branches:
       - main

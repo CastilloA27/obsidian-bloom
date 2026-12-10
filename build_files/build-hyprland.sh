@@ -61,6 +61,9 @@ fetch hyprtoolkit "$HYPRTOOLKIT_TAG" hyprtoolkit && cmake_build hyprtoolkit -DBU
 fetch xdg-desktop-portal-hyprland "$XDPH_TAG" xdph
 cmake_build xdph -DCMAKE_INSTALL_LIBEXECDIR=/usr/libexec
 
+# Hyprland's own dialogs (crash/permission/update prompts); Hyprland warns at startup without it
+fetch hyprland-guiutils "$HYPRLAND_GUIUTILS_TAG" guiutils && cmake_build guiutils
+
 # Official plugins at the commit hyprpm pins for this Hyprland version; we ship hyprbars
 git clone https://github.com/hyprwm/hyprland-plugins.git "$SRC/plugins"
 git -C "$SRC/plugins" checkout "$HYPRLAND_PLUGINS_COMMIT"

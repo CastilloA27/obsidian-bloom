@@ -30,7 +30,8 @@ dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
     kitty fish \
     rsms-inter-fonts rsms-inter-vf-fonts jetbrains-mono-fonts-all \
     papirus-icon-theme kvantum qt6ct \
-    wl-clipboard grim slurp playerctl brightnessctl
+    wl-clipboard grim slurp playerctl brightnessctl \
+    cups-pk-helper   # lets DMS add/manage printers without root
 
 ### Fonts and cursor not in Fedora: pinned upstream releases, checksummed
 FONTDIR=/usr/share/fonts/outfit
@@ -49,7 +50,9 @@ tar -xJf /tmp/bibata-ice.tar.xz -C /usr/share/icons/
 
 ### Session: Obsidian Bloom (Hyprland + DMS) next to the untouched KDE session
 chmod 755 /usr/bin/obsidian-bloom-session
+# Hide the plain Hyprland sessions: they start stock tiling Hyprland with no shell
+rm -f /usr/share/wayland-sessions/hyprland.desktop /usr/share/wayland-sessions/hyprland-uwsm.desktop
 ldconfig
 
 # Runtime-only dirs must be empty in the image (bootc lint)
-rm -rf /run/dnf
+rm -rf /run/dnf /var/lib/dnf/repos   # dnf metadata/countme leftovers also trip the lint
