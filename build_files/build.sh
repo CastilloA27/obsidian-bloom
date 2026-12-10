@@ -9,7 +9,7 @@ cp -avf /ctx/system_files/. /
 
 ### Runtime libraries for the source-built Hyprland stack (stage 1)
 dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
-    re2 muparser lua-libs tomlplusplus libzip librsvg2 file-libs glaze \
+    re2 muParser lua-libs tomlplusplus libzip librsvg2 file-libs glaze \
     libjxl libheif libspng libwebp libliftoff libdisplay-info pugixml \
     xcb-util-errors xcb-util-wm xcb-util-renderutil libXcursor libseat \
     sdbus-cpp pipewire-libs qt6-qtbase qt6-qtwayland libeis lcms2 libcanberra readline iniparser abseil-cpp
