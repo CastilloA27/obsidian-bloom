@@ -18,7 +18,7 @@ dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
 
 # Bazzite ships Terra's Mesa and excludes Fedora's; take the -devel packages from terra-mesa,
 # pinned to the exact Mesa version already in the base (build stage only, never shipped)
-MESA_VR=$(rpm -q --qf '%{version}-%{release}' mesa-libgbm)
+MESA_VR=$(rpm -q --qf '%{version}-%{release}\n' mesa-libgbm.x86_64 | head -1)
 dnf5 install -y --setopt=install_weak_deps=False --enablerepo=terra-mesa --setopt=excludepkgs= \
     "mesa-libgbm-devel-${MESA_VR}" "mesa-libEGL-devel-${MESA_VR}"
 
@@ -49,10 +49,7 @@ fetch hyprcursor "$HYPRCURSOR_TAG" hyprcursor && cmake_build hyprcursor
 fetch hyprgraphics "$HYPRGRAPHICS_TAG" hyprgraphics && cmake_build hyprgraphics
 fetch aquamarine "$AQUAMARINE_TAG" aquamarine && cmake_build aquamarine
 
-fetch hyprland-protocols "$HYPRLAND_PROTOCOLS_TAG" hyprland-protocols
-meson setup "$SRC/hyprland-protocols/build" "$SRC/hyprland-protocols" --prefix=/usr
-meson install -C "$SRC/hyprland-protocols/build"
-DESTDIR=/staging meson install -C "$SRC/hyprland-protocols/build"
+fetch hyprland-protocols "$HYPRLAND_PROTOCOLS_TAG" hyprland-protocols && cmake_build hyprland-protocols
 
 fetch Hyprland "$HYPRLAND_TAG" hyprland
 cmake_build hyprland -DNO_TESTS=ON

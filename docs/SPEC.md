@@ -226,7 +226,19 @@ Every behaviour a floating desktop needs is covered; the four custom items are s
 
 The custom image layers Hyprland, DMS, plugins and themes on top of an untouched bazzite-nvidia base, so the signed kernel that EAC v2 needs is never modified.
 
-![mockup](mockups/image17.png)
+![Architecture](mockups/image17.png)
+
+**Architecture (transcribed from the diagram).** Everything custom sits above Bazzite's signed base, so EAC v2 keeps working.
+
+| Layer | Contents |
+| --- | --- |
+| Hyprland session (daily login) | DMS shell (island, bulge dock, launcher, control center, overview, lock) · Hyprland 0.57.x pinned (every window floating, blur, animations, HDR auto-switch) · Plugins: hyprbars (official), snap-assist (custom C++) · Lua config + theme tokens (minimize, Game Mode, day/night palette for GTK, Qt, terminal) |
+| KDE Plasma session (beside it) | Stock and untouched; fallback for HDR edge cases or a bad update |
+| Custom Obsidian Bloom image | Built by GitHub Actions from Bazzite's image template; adds Hyprland built from a pinned tag, DMS, plugins, themes and default configs. Kernel untouched |
+| bazzite-nvidia base (never modified) | Signed kernel and NVIDIA modules, Steam, gamescope, Proton; image rollback on every update. Secure Boot and TPM 2.0 stay intact, keeping Fortnite / EAC v2 eligible |
+| Hardware | Ryzen + B550, RTX 3060 12 GB, NVMe, dual boot with Windows; Secure Boot on, fTPM enabled |
+
+Update flow: upstream update (Bazzite or Hyprland) → CI build (image + plugins) → smoke test (plugins load) → PC updates (rollback if bad).
 
 system architecture · sessions, custom image, signed base, update flow
 
@@ -269,7 +281,19 @@ The biggest risk is Hyprland churn, not missing features; pinning plus a KDE fal
 
 Seven phases, each gated so nothing half-built becomes your daily desktop; phases 1 and 2 can start before the replacement drive arrives.
 
-![mockup](mockups/image18.png)
+![Roadmap](mockups/image18.png)
+
+**Roadmap (transcribed from the diagram).**
+
+| Phase | Work | Done when |
+| --- | --- | --- |
+| 0 Design | Mockups and this spec; tokens, components, motion and build list | Done 2026-12-02 |
+| 1 Motion prototype | Web page to tune the bulge dock, island, window motion and glow by eye | Motion feels right on Andrew's screen |
+| 2 Image v0 in CI | bazzite-nvidia + pinned Hyprland + stock DMS + hyprbars + float-all; KDE kept | Boots in a VM; KDE login works |
+| 3 Install | On the NVMe, dual boot with Windows; Secure Boot key enrolled | Fortnite launches under EAC v2 |
+| 4 Theme and Lua glue | Tokens across Hyprland, DMS, GTK, Qt; minimize, raise, Game Mode, day/night | Daily-drivable for a week |
+| 5 Custom pieces | Snap-assist, bulge dock, genie warp, detached controls, island, Games shelf | Each piece ships behind a toggle |
+| 6 Polish | Login and boot themes, UI sounds, desktop file icons | Windows only for anti-cheat games |
 
 roadmap · 7 phases, each with its gate
 

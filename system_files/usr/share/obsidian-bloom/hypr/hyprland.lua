@@ -110,6 +110,13 @@ hl.config({
     },
 })
 
+-- Mode colors (night/day) from the theme generator; the day/night toggle swaps this file
+local mode = io.open((os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/obsidian-bloom/mode")
+local m = mode and mode:read("l") or "night"
+if mode then mode:close() end
+if m ~= "day" then m = "night" end
+dofile("/usr/share/obsidian-bloom/themes/" .. m .. "/hypr-colors.lua")
+
 ------------------------------------------------------------------
 -- Motion: SPEC.md "Motion language" (targets, tuned in the prototype)
 ------------------------------------------------------------------
