@@ -29,6 +29,7 @@ pkg-config --modversion lua55 2>/dev/null || pkg-config --modversion lua5.5 2>/d
 SRC=/tmp/src
 mkdir -p "$SRC" /staging
 export PKG_CONFIG_PATH=/usr/lib64/pkgconfig:/usr/share/pkgconfig
+export CCACHE_DIR=/var/cache/ccache   # cache mount (not under /root: that is a symlink on bootc images)
 
 fetch() { # repo tag dir
     git clone --depth 1 --recurse-submodules --shallow-submodules --branch "$2" "https://github.com/hyprwm/$1.git" "$SRC/$3"

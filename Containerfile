@@ -11,7 +11,7 @@ COPY system_files /system_files
 FROM ghcr.io/ublue-os/bazzite-nvidia-open:stable AS hyprbuild
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,dst=/var/cache/libdnf5 \
-    --mount=type=cache,dst=/root/.cache/ccache \
+    --mount=type=cache,dst=/var/cache/ccache \
     --mount=type=tmpfs,dst=/tmp \
     /ctx/build-hyprland.sh
 
