@@ -14,7 +14,7 @@ dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
     libxcb-devel xcb-util-devel xcb-util-wm-devel xcb-util-renderutil-devel xcb-util-errors-devel \
     libXcursor-devel libXfixes-devel systemd-devel libseat-devel libdisplay-info-devel hwdata-devel \
     libliftoff-devel pugixml-devel libffi-devel expat-devel \
-    sdbus-cpp-devel pipewire-devel qt6-qtbase-devel qt6-qtwayland-devel libeis-devel lcms2-devel libcanberra-devel
+    sdbus-cpp-devel pipewire-devel qt6-qtbase-devel qt6-qtwayland-devel libeis-devel lcms2-devel libcanberra-devel readline-devel iniparser-devel abseil-cpp-devel ccache
 
 # Bazzite ships Terra's Mesa and excludes Fedora's; take the -devel packages from terra-mesa,
 # pinned to the exact Mesa version already in the base (build stage only, never shipped)
@@ -36,7 +36,7 @@ fetch() { # repo tag dir
 cmake_build() { # dir [extra cmake args]
     local d="$SRC/$1"; shift
     cmake -S "$d" -B "$d/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
-        -DCMAKE_INSTALL_LIBDIR=lib64 "$@"
+        -DCMAKE_INSTALL_LIBDIR=lib64 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache "$@"
     cmake --build "$d/build" -j"$(nproc)"
     cmake --install "$d/build"
     DESTDIR=/staging cmake --install "$d/build"
@@ -48,6 +48,7 @@ fetch hyprlang "$HYPRLANG_TAG" hyprlang && cmake_build hyprlang
 fetch hyprcursor "$HYPRCURSOR_TAG" hyprcursor && cmake_build hyprcursor
 fetch hyprgraphics "$HYPRGRAPHICS_TAG" hyprgraphics && cmake_build hyprgraphics
 fetch aquamarine "$AQUAMARINE_TAG" aquamarine && cmake_build aquamarine
+fetch hyprwire "$HYPRWIRE_TAG" hyprwire && cmake_build hyprwire
 
 fetch hyprland-protocols "$HYPRLAND_PROTOCOLS_TAG" hyprland-protocols && cmake_build hyprland-protocols
 
@@ -55,6 +56,7 @@ fetch Hyprland "$HYPRLAND_TAG" hyprland
 cmake_build hyprland -DNO_TESTS=ON
 
 # Screen-sharing portal, built against the same hypr* libraries
+fetch hyprtoolkit "$HYPRTOOLKIT_TAG" hyprtoolkit && cmake_build hyprtoolkit -DBUILD_TESTING=OFF
 fetch xdg-desktop-portal-hyprland "$XDPH_TAG" xdph
 cmake_build xdph -DCMAKE_INSTALL_LIBEXECDIR=/usr/libexec
 

@@ -53,7 +53,7 @@ See `build_files/versions.env`. Hyprland v0.57.2 stack built from upstream tags;
 | C-Backup (internal dupes) | C-Backup | 3.1 |
 | HQ (internal dupes) | HQ | 1.3 |
 
-Andrew confirmed (16:50): `AppData-Moved` is a backup, not live; plan stays as is. Still needs: your go to execute. Proposed method: remount read-write and **move** the REMOVE copies into `D:\_dupes-quarantine\` (same drive, instant, reversible), you check things still work, then delete that folder yourself.
+Andrew confirmed (16:50): `AppData-Moved` is a backup, not live; plan stays as is. **Done 19:55 with Andrew's go:** 203,539 files (54.24 GB) moved, 0 skipped; HDD left unmounted afterwards (read-only remount needed a password). Log: `~/Desktop/dupe-quarantine-log.csv`. Remaining for Andrew: check things work, then delete the quarantine folder. Method used: remount read-write and **move** the REMOVE copies into `D:\_dupes-quarantine\` (same drive, instant, reversible), you check things still work, then delete that folder yourself.
 
 ## Hard stops (prepared, not run)
 
