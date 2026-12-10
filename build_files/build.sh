@@ -50,3 +50,6 @@ tar -xJf /tmp/bibata-ice.tar.xz -C /usr/share/icons/
 ### Session: Obsidian Bloom (Hyprland + DMS) next to the untouched KDE session
 chmod 755 /usr/bin/obsidian-bloom-session
 ldconfig
+
+# Runtime-only dirs must be empty in the image (bootc lint)
+rm -rf /run/dnf
