@@ -40,7 +40,9 @@ rpm -q "quickshell-${QUICKSHELL_VERSION}" >/dev/null && pass "quickshell ${QUICK
 command -v dms >/dev/null && pass "dms CLI present" || fail "dms CLI missing"
 
 # 6. Sessions: ours plus the untouched KDE fallback
-desktop-file-validate /usr/share/wayland-sessions/obsidian-bloom.desktop && pass "session file valid" || fail "session file invalid"
+# DesktopNames is read by display managers but not in the freedesktop spec, so the validator flags it; ignore only that
+DFV=$(desktop-file-validate /usr/share/wayland-sessions/obsidian-bloom.desktop 2>&1 | grep -v 'key "DesktopNames"' || true)
+[[ -z $DFV ]] && pass "session file valid" || fail "session file invalid: $DFV"
 [ -f /usr/share/wayland-sessions/plasma.desktop ] && pass "KDE fallback session present" || fail "KDE session missing"
 [ -x /usr/bin/obsidian-bloom-session ] && pass "session launcher executable" || fail "session launcher not executable"
 
@@ -49,8 +51,9 @@ k=$(ls /usr/lib/modules | wc -l)
 [ "$k" -eq 1 ] && pass "single kernel: $(ls /usr/lib/modules)" || fail "expected 1 kernel, found $k"
 
 # 8. Fonts, cursor, apps
-fc-list | grep -qi 'Outfit' && pass "Outfit font" || fail "Outfit font missing"
-fc-list | grep -qi 'Inter' && pass "Inter font" || fail "Inter font missing"
+FONTS=$(fc-list : family)   # captured first: grep -q on a pipe trips pipefail via SIGPIPE
+grep -qi 'Outfit' <<<"$FONTS" && pass "Outfit font" || fail "Outfit font missing"
+grep -qi 'Inter' <<<"$FONTS" && pass "Inter font" || fail "Inter font missing"
 [ -d /usr/share/icons/Bibata-Modern-Classic ] && pass "Bibata cursor" || fail "Bibata cursor missing"
 for a in kitty fish dolphin; do command -v $a >/dev/null && pass "$a" || fail "$a missing"; done
 
