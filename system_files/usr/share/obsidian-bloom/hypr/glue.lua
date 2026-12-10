@@ -35,7 +35,7 @@ hl.on("window.active", function(w)
     if not w then return end
     local ws = w.workspace
     if ws and ws.special and ws.name == MIN_WS then
-        hl.dispatch(hl.dsp.window.move({ workspace = "+0", follow = true, window = w }))
+        hl.dispatch(hl.dsp.window.move({ workspace = hl.get_active_workspace(), follow = true, window = w }))
     end
     -- Floating desktop: the clicked/focused window comes to the front
     hl.dispatch(hl.dsp.window.bring_to_top())
@@ -94,6 +94,9 @@ end)
 ------------------------------------------------------------------
 hl.bind("SUPER + G",         function() OB.toggle_game_mode() end)
 hl.bind("SUPER + SHIFT + D", function() OB.toggle_mode() end)
-hl.bind("SUPER + down",      hl.dsp.exec_cmd("hyprctl dispatch 'hl.dsp.window.move({ workspace = \"" .. MIN_WS .. "\", follow = false })'"))
+hl.bind("SUPER + down", function()
+    local w = hl.get_active_window()
+    if w then hl.dispatch(hl.dsp.window.move({ workspace = MIN_WS, follow = false, window = w })) end
+end)
 
 return OB
