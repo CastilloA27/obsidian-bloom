@@ -12,7 +12,7 @@ v=$(/usr/bin/Hyprland --version 2>&1 | head -1)
 [[ $v == *"${HYPRLAND_TAG#v}"* ]] && pass "Hyprland $v" || fail "Hyprland version: $v (want $HYPRLAND_TAG)"
 
 # 2. No missing shared libraries in anything we built
-for b in /usr/bin/Hyprland /usr/bin/hyprctl /usr/lib64/hyprland/plugins/hyprbars.so \
+for b in /usr/bin/Hyprland /usr/bin/hyprctl /usr/lib64/hyprland/plugins/hyprbars.so /usr/lib64/hyprland/plugins/snap-assist.so \
          /usr/libexec/xdg-desktop-portal-hyprland /usr/bin/quickshell; do
     if [ ! -e "$b" ]; then fail "missing $b"; continue; fi
     missing=$(ldd "$b" 2>/dev/null | grep 'not found')

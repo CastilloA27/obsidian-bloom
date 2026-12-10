@@ -5,6 +5,7 @@
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
+COPY plugins /plugins
 
 # ---- Stage 1: build the pinned Hyprland stack from upstream tags ----
 # Same base as the final image so the libraries match exactly.

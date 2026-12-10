@@ -8,3 +8,4 @@ output
 _build-*/**
 *_chunkah_*
 *_rpm-ostree_*
+plugins/*/*.so

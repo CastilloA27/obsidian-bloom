@@ -67,6 +67,13 @@ git -C "$SRC/plugins" checkout "$HYPRLAND_PLUGINS_COMMIT"
 make -C "$SRC/plugins/hyprbars" -j"$(nproc)" all
 install -Dm755 "$SRC/plugins/hyprbars/hyprbars.so" /staging/usr/lib64/hyprland/plugins/hyprbars.so
 
+# Obsidian Bloom snap-assist: unit-test the snap geometry, then build against these exact headers
+g++ -std=c++2b /ctx/plugins/snap-assist/test-geometry.cpp $(pkg-config --cflags --libs hyprutils) -o /tmp/snap-geometry-test
+/tmp/snap-geometry-test
+cp -r /ctx/plugins/snap-assist "$SRC/snap-assist"
+make -C "$SRC/snap-assist" CXX=g++
+install -Dm755 "$SRC/snap-assist/snap-assist.so" /staging/usr/lib64/hyprland/plugins/snap-assist.so
+
 # Record what was built
 mkdir -p /staging/usr/share/obsidian-bloom
 cp /ctx/versions.env /staging/usr/share/obsidian-bloom/versions.env
