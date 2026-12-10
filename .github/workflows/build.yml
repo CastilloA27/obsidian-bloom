@@ -85,10 +85,13 @@ jobs:
           podman image prune -f
           podman system prune -f --build 2>/dev/null || podman system prune -f
           rm -rf /var/tmp/buildah-cache-* "${XDG_RUNTIME_DIR:-/tmp}"/buildah-cache-* 2>/dev/null || true
-          df -h /
+          df -h / /mnt 2>/dev/null || df -h /
 
       - name: Rechunk with rpm-ostree
         id: rechunk
+        # Optimisation only (smaller update downloads). Our image is ~13 GB and rechunk has run out of
+        # runner disk; if it fails, the un-rechunked image is published instead (works the same).
+        continue-on-error: true
         run: |
           just ostree-rechunk \
             ${IMAGE_NAME} \
