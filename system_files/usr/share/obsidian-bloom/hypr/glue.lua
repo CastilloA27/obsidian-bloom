@@ -129,10 +129,21 @@ end
 local function close_blocked(w)
     if w and w.address and read_state("studymode", "off") == "on" and is_blocked(w) then
         hl.dispatch(hl.dsp.window.close({ window = "address:" .. w.address }))
-        notify("Study Mode is on", "Games are blocked until you turn it off (Super+Shift+F).", "school")
+        return true
     end
 end
-hl.on("window.open", close_blocked)
+-- A close request sent during the open event itself is ignored by some apps, so wait a moment
+hl.on("window.open", function(w)
+    if not (w and w.address and read_state("studymode", "off") == "on" and is_blocked(w)) then return end
+    local addr = w.address
+    hl.timer(function()
+        for _, x in ipairs(hl.get_windows() or {}) do
+            if x.address == addr and close_blocked(x) then
+                notify("Study Mode is on", "Games are blocked until you turn it off (Super+Shift+F).", "school")
+            end
+        end
+    end, { timeout = 400, type = "oneshot" })
+end)
 
 function OB.set_study_mode(on)
     local was = read_state("studymode", "off") == "on"
