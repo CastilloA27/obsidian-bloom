@@ -26,8 +26,11 @@ strings /usr/lib64/hyprland/plugins/hyprbars.so | grep -q "${HYPRLAND_TAG#v}" \
 
 # 4. Default config parses
 if [ -f /usr/share/obsidian-bloom/hypr/hyprland.lua ]; then
-    out=$(XDG_RUNTIME_DIR=/tmp HOME=/tmp /usr/bin/Hyprland --verify-config \
-          --config /usr/share/obsidian-bloom/hypr/hyprland.lua 2>&1)
+    # Hyprland refuses to run as root, so verify as the unprivileged 'nobody' user
+    VH=/tmp/verify-home; mkdir -p "$VH/run"; chown -R 65534:65534 "$VH"; chmod 700 "$VH/run"
+    out=$(setpriv --reuid=65534 --regid=65534 --clear-groups \
+          env -i PATH=/usr/bin:/usr/sbin HOME="$VH" XDG_RUNTIME_DIR="$VH/run" XDG_STATE_HOME="$VH/state" \
+          /usr/bin/Hyprland --verify-config --config /usr/share/obsidian-bloom/hypr/hyprland.lua 2>&1)
     rc=$?
     [ $rc -eq 0 ] && pass "default config verifies" || fail "config verify rc=$rc: $(echo "$out" | tail -5)"
 else
