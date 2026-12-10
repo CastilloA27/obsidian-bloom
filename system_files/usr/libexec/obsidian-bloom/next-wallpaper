@@ -1,0 +1,15 @@
+#!/bin/bash
+# Picks the next wallpaper from the set at each login (round-robin) and hands it to DMS.
+# Sources: ~/Pictures/Wallpapers (if present) then the bundled set.
+set -u
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom
+mode=$(cat "$STATE/mode" 2>/dev/null || echo night)
+mapfile -t walls < <(find "$HOME/Pictures/Wallpapers" /usr/share/obsidian-bloom/wallpapers -maxdepth 1 -type f \
+    \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.webp' -o -iname '*.mp4' -o -iname '*.webm' \) 2>/dev/null | sort)
+(( ${#walls[@]} )) || exit 0
+# Prefer wallpapers tagged for the current mode (name contains -night/-day) when any exist
+mapfile -t tagged < <(printf '%s\n' "${walls[@]}" | grep -- "-$mode\.")
+(( ${#tagged[@]} )) && walls=("${tagged[@]}")
+i=$(( ( $(cat "$STATE/wallpaper-index" 2>/dev/null || echo -1) + 1 ) % ${#walls[@]} ))
+echo "$i" > "$STATE/wallpaper-index"
+for _ in $(seq 20); do dms ipc call wallpaper set "${walls[$i]}" >/dev/null 2>&1 && exit 0; sleep 0.5; done

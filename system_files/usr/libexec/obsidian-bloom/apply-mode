@@ -1,0 +1,21 @@
+#!/bin/bash
+# apply-mode night|day : point kitty, GTK and Qt at the generated theme for this mode.
+# Only manages files it created (symlinks into /usr/share/obsidian-bloom); never overwrites a user's own file.
+set -u
+mode=${1:-night}; [[ $mode == day ]] || mode=night
+T=/usr/share/obsidian-bloom/themes/$mode
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom
+CFG=${XDG_CONFIG_HOME:-$HOME/.config}
+mkdir -p "$STATE"
+link() { # target linkpath : replace only if missing or already one of our symlinks
+    local tgt=$1 lnk=$2
+    if [[ ! -e $lnk && ! -L $lnk ]] || [[ -L $lnk && $(readlink "$lnk") == /usr/share/obsidian-bloom/* ]]; then
+        mkdir -p "$(dirname "$lnk")"; ln -sfn "$tgt" "$lnk"
+    fi
+}
+ln -sfn "$T/kitty.conf" "$STATE/kitty-theme.conf"       # included by /etc/xdg/kitty/kitty.conf
+link "$T/gtk.css" "$CFG/gtk-4.0/gtk.css"
+link "$T/gtk.css" "$CFG/gtk-3.0/gtk.css"
+link "$T/qt6ct-colors.conf" "$CFG/qt6ct/colors/obsidian-bloom.conf"
+pkill -USR1 -x kitty 2>/dev/null || true                 # kitty reloads its config on SIGUSR1
+echo "$mode" > "$STATE/mode"
