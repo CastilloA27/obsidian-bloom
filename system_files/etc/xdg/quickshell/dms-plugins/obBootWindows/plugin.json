@@ -1,0 +1,12 @@
+{
+    "id": "obBootWindows",
+    "name": "Restart to Windows",
+    "description": "Obsidian Bloom: reboot into Windows once (UEFI BootNext); Bazzite stays the default",
+    "version": "0.1.0",
+    "author": "Obsidian Bloom",
+    "type": "widget",
+    "capabilities": ["control-center"],
+    "component": "./Tile.qml",
+    "icon": "restart_alt",
+    "permissions": []
+}

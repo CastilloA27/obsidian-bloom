@@ -1,0 +1,12 @@
+{
+    "id": "obStudyMode",
+    "name": "Study Mode",
+    "description": "Obsidian Bloom: Study Mode tile (DND, games blocked, instant replay paused)",
+    "version": "0.1.0",
+    "author": "Obsidian Bloom",
+    "type": "widget",
+    "capabilities": ["control-center"],
+    "component": "./Tile.qml",
+    "icon": "school",
+    "permissions": ["process"]
+}

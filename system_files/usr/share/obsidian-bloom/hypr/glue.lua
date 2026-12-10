@@ -47,9 +47,23 @@ end)
 hl.window_rule({ name = "ob-center", match = { float = true }, center = true })
 
 ------------------------------------------------------------------
--- Game Mode: one toggle turns off blur, shadows, animations, dimming, notifications
+-- Game Mode: one toggle turns off blur, shadows, animations, dimming, notifications.
+-- Turns itself on when a game goes fullscreen and off when the last one closes
+-- (only if it was the one that turned it on). Game Mode and Study Mode exclude each other.
 ------------------------------------------------------------------
-function OB.set_game_mode(on)
+_G.OB = OB -- reachable from `hyprctl eval` (control-center tiles, scripts)
+local function notify(title, body, icon)
+    hl.exec_cmd("notify-send -a 'Obsidian Bloom' -i " .. (icon or "dialog-information") .. " '" .. title .. "' '" .. (body or "") .. "'")
+end
+local st = "'" .. STATE .. "'"
+
+function OB.set_game_mode(on, auto)
+    local was = read_state("gamemode", "off") == "on"
+    if on == was then return end -- explicit state, never a blind toggle (keeps DND/wallpaper in sync)
+    if on and read_state("studymode", "off") == "on" then
+        if auto then return end -- a game can't start in Study Mode anyway; don't fight it
+        OB.set_study_mode(false)
+    end
     hl.config({
         animations = { enabled = not on },
         decoration = {
@@ -59,9 +73,9 @@ function OB.set_game_mode(on)
         },
     })
     write_state("gamemode", on and "on" or "off")
+    write_state("gamemode-auto", (on and auto) and "yes" or "no")
     -- Do Not Disturb and the wallpaper are restored exactly as they were: if DND was already on,
     -- Game Mode leaves it on when it ends; the wallpaper path is saved before it's cleared.
-    local st = "'" .. STATE .. "'"
     if on then
         hl.exec_cmd("sh -c 'cd " .. st .. " && if [ \"$(dms ipc call notifications getDoNotDisturb)\" = false ]; then dms ipc call notifications enableDoNotDisturbIndefinitely && touch gm-dnd; fi; " ..
             "dms ipc call wallpaper get > gm-wallpaper; dms ipc call wallpaper clear'")
@@ -73,7 +87,72 @@ end
 function OB.toggle_game_mode()
     OB.set_game_mode(read_state("gamemode", "off") ~= "on")
 end
-if read_state("gamemode", "off") == "on" then write_state("gamemode", "off") end -- never start a session in Game Mode
+-- never start a session in Game Mode or Study Mode
+if read_state("gamemode", "off") == "on" then write_state("gamemode", "off") end
+if read_state("studymode", "off") == "on" then write_state("studymode", "off") end
+
+-- Games: Steam/Proton (steam_app_*), gamescope, and Wine/Proton games from Heroic (class *.exe)
+local function is_game(w)
+    local c = string.lower(w.class or w.initial_class or "")
+    return c:find("^steam_app_") or c:find("^gamescope") or c:find("%.exe$") or c:find("fortnite")
+end
+local function is_fullscreen(w) return ((w.fullscreen or 0) & 2) ~= 0 end
+local fs_games = {} -- address -> true for fullscreen games
+local function auto_check()
+    if next(fs_games) then
+        OB.set_game_mode(true, true)
+    elseif read_state("gamemode-auto", "no") == "yes" then
+        OB.set_game_mode(false)
+    end
+end
+local function track(w)
+    if not w or not w.address then return end
+    if is_game(w) and is_fullscreen(w) then fs_games[w.address] = true else fs_games[w.address] = nil end
+    auto_check()
+end
+hl.on("window.open", track)
+hl.on("window.fullscreen", track)
+hl.on("window.close", function(w)
+    if w and w.address and fs_games[w.address] then fs_games[w.address] = nil; auto_check() end
+end)
+
+------------------------------------------------------------------
+-- Study Mode: DND on, Games shelf empty, game launchers and games closed on sight,
+-- instant replay paused. Off again restores DND exactly as it was.
+------------------------------------------------------------------
+local BLOCKED = { "^steam$", "^steam_app_", "^gamescope", "heroic", "lutris", "epicgameslauncher", "legendary", "%.exe$", "fortnite" }
+local function is_blocked(w)
+    local c = string.lower(w.class or w.initial_class or "")
+    for _, pat in ipairs(BLOCKED) do if c:find(pat) then return true end end
+    return false
+end
+local function close_blocked(w)
+    if w and w.address and read_state("studymode", "off") == "on" and is_blocked(w) then
+        hl.dispatch(hl.dsp.window.close({ window = "address:" .. w.address }))
+        notify("Study Mode is on", "Games are blocked until you turn it off (Super+Shift+F).", "school")
+    end
+end
+hl.on("window.open", close_blocked)
+
+function OB.set_study_mode(on)
+    local was = read_state("studymode", "off") == "on"
+    if on == was then return end
+    if on then OB.set_game_mode(false) end
+    write_state("studymode", on and "on" or "off")
+    if on then
+        hl.exec_cmd("sh -c 'cd " .. st .. " && if [ \"$(dms ipc call notifications getDoNotDisturb)\" = false ]; then dms ipc call notifications enableDoNotDisturbIndefinitely && touch sm-dnd; fi; " ..
+            "/usr/libexec/obsidian-bloom/replay stop'")
+        for _, w in ipairs(hl.get_windows() or {}) do close_blocked(w) end
+        notify("Study Mode on", "Notifications muted, games blocked, instant replay paused.", "school")
+    else
+        hl.exec_cmd("sh -c 'cd " .. st .. " && if [ -e sm-dnd ]; then dms ipc call notifications disableDoNotDisturb; rm -f sm-dnd; fi; " ..
+            "/usr/libexec/obsidian-bloom/replay start'")
+        notify("Study Mode off", "Everything is back as it was.", "school")
+    end
+end
+function OB.toggle_study_mode()
+    OB.set_study_mode(read_state("studymode", "off") ~= "on")
+end
 
 ------------------------------------------------------------------
 -- Day / night: manual toggle; swaps Hyprland colors, DMS, GTK and kitty together
@@ -107,6 +186,7 @@ end)
 -- Keys for the glue
 ------------------------------------------------------------------
 hl.bind("SUPER + G",         function() OB.toggle_game_mode() end)
+hl.bind("SUPER + SHIFT + F", function() OB.toggle_study_mode() end)
 hl.bind("SUPER + SHIFT + D", function() OB.toggle_mode() end)
 -- Keyboard snapping (Windows-style): Super+Left/Right = half of the screen, same gaps as snap-assist
 local function snap_half(side)

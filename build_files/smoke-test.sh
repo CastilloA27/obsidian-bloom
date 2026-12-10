@@ -74,6 +74,25 @@ out=$(HOME=/tmp/gs-home /usr/libexec/obsidian-bloom/list-games 2>&1) && [ "$out"
 [ -f /usr/lib/systemd/user/hyprland-session.target ] && pass "hyprland-session.target" || fail "hyprland-session.target missing"
 grep -q 'FileChooser=kde' /etc/xdg/xdg-desktop-portal/hyprland-portals.conf && pass "portal prefs" || fail "portal prefs missing"
 rpm -q cups-pk-helper >/dev/null && pass "cups-pk-helper" || fail "cups-pk-helper missing"
+# Daily-usability additions (:testing)
+PL=/etc/xdg/quickshell/dms-plugins
+for p in obGameMode obStudyMode obBootWindows; do
+    python3 -c "import json;d=json.load(open('$PL/$p/plugin.json'));assert d['type']=='widget' and 'control-center' in d['capabilities']" 2>/dev/null \
+        && [ -f "$PL/$p/Tile.qml" ] && pass "control-center tile $p" || fail "control-center tile $p broken"
+done
+for x in /usr/libexec/obsidian-bloom/replay /usr/libexec/obsidian-bloom/install-flatpaks /usr/bin/obsidian-bloom-boot-windows; do
+    [ -x "$x" ] && bash -n "$x" && pass "script ok: $x" || fail "script missing/broken: $x"
+done
+grep -qx 'com.dec05eba.gpu_screen_recorder.*' /usr/share/obsidian-bloom/flatpaks.list && pass "flatpak app list" || fail "flatpak app list"
+for u in obsidian-bloom-flatpaks obsidian-bloom-replay kde-baloo; do
+    [ -e "/usr/lib/systemd/user/hyprland-session.target.wants/$u.service" ] && [ -f "/usr/lib/systemd/user/$u.service" ] \
+        && pass "session starts $u" || fail "session doesn't start $u"
+done
+command -v dsearch >/dev/null && pass "dsearch (launcher file search)" || fail "dsearch missing"
+command -v cava >/dev/null && pass "cava" || fail "cava missing"
+[ -f /usr/share/obsidian-bloom/kitty/kitty.conf ] && [ ! -e /etc/xdg/kitty/kitty.conf ] && pass "kitty config is session-only" || fail "kitty config location"
+python3 -c "import json;d=json.load(open('/usr/share/obsidian-bloom/dms/settings.json'));ids=[w['id'] for w in d['controlCenterWidgets']];assert 'plugin_obStudyMode' in ids and d['powerMenuBootEntries']" 2>/dev/null \
+    && pass "control center + power menu seeded" || fail "control center / power menu seed"
 ls /usr/share/wayland-sessions/ | grep -qx 'hyprland.desktop' && fail "bare Hyprland session still listed" || pass "only Obsidian Bloom + Plasma sessions"
 
 # 11. No COPR repos left enabled in the image

@@ -18,7 +18,7 @@ dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
 dnf5 -y copr enable avengemedia/dms
 dnf5 -y copr enable avengemedia/danklinux
 dnf5 install -y --setopt=install_weak_deps=False \
-    "dms-${DMS_VERSION}" "quickshell-${QUICKSHELL_VERSION}" \
+    "dms-${DMS_VERSION}" "quickshell-${QUICKSHELL_VERSION}" "danksearch-${DANKSEARCH_VERSION}" \
     matugen dgop cliphist material-symbols-fonts
 dnf5 -y copr disable avengemedia/dms
 dnf5 -y copr disable avengemedia/danklinux
@@ -31,6 +31,7 @@ dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
     rsms-inter-fonts rsms-inter-vf-fonts jetbrains-mono-fonts-all \
     papirus-icon-theme kvantum qt6ct \
     wl-clipboard grim slurp playerctl brightnessctl \
+    cava \
     cups-pk-helper   # lets DMS add/manage printers without root
 
 ### Fonts and cursor not in Fedora: pinned upstream releases, checksummed

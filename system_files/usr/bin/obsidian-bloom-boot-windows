@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# obsidian-bloom-boot-windows - reboot into Windows ONCE (next boot only). Bazzite stays the default afterwards.
+# Uses UEFI BootNext, so no GRUB edits and nothing permanent.
+set -uo pipefail
+
+say() { if command -v kdialog >/dev/null && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then kdialog --title "Boot Windows" --msgbox "$1"; else echo "$1"; fi; }
+
+ENTRY=$(efibootmgr 2>/dev/null | grep -i 'Windows Boot Manager' | head -n 1 | sed -E 's/^Boot([0-9A-Fa-f]{4}).*/\1/')
+if [ -z "$ENTRY" ]; then
+  say "No 'Windows Boot Manager' entry found in UEFI.\nIs the PNY (Windows) SSD plugged in?"
+  exit 1
+fi
+
+if command -v kdialog >/dev/null && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+  kdialog --title "Boot Windows" --warningyesno "Save your work.\n\nReboot into Windows now? (Boot$ENTRY, next boot only)" || exit 0
+else
+  read -rp "Reboot into Windows now (Boot$ENTRY, next boot only)? [y/N] " a; [[ "$a" =~ ^[Yy] ]] || exit 0
+fi
+
+# pkexec shows a graphical password prompt; fall back to sudo in a terminal.
+if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v pkexec >/dev/null; then
+  pkexec efibootmgr --bootnext "$ENTRY" >/dev/null || { say "Cancelled or failed - not rebooting."; exit 1; }
+else
+  sudo efibootmgr --bootnext "$ENTRY" >/dev/null || { echo "Failed - not rebooting."; exit 1; }
+fi
+systemctl reboot

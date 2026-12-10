@@ -1,0 +1,72 @@
+#!/bin/bash
+# Instant replay and screen recording with GPU Screen Recorder (Flatpak, NVENC on the RTX 3060).
+#   replay run      the always-on 60 s replay buffer (started by obsidian-bloom-replay.service)
+#   replay save     Alt+F10        save the last 60 s to ~/Videos/Clips
+#   replay toggle   Alt+Shift+F10  turn the replay buffer off/on (remembered across logins)
+#   replay record   Alt+F9         start/stop a normal recording (~/Videos/Recordings)
+#   replay stop|start               pause/resume the buffer (Study Mode); start respects the user's off switch
+# The first start asks once which screen to capture (portal picker); the choice is remembered.
+APP=com.dec05eba.gpu_screen_recorder
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom"
+VIDEOS=$(xdg-user-dir VIDEOS 2>/dev/null); [ -n "$VIDEOS" ] && [ "$VIDEOS" != "$HOME" ] || VIDEOS="$HOME/Videos"
+CLIPS="$VIDEOS/Clips"; RECS="$VIDEOS/Recordings"
+note() { notify-send -a "Instant Replay" -i "${ICON:-media-record}" "$@" 2>/dev/null || true; }
+# The recorder runs inside the Flatpak sandbox: signal the recorder itself (process name
+# "gpu-screen-reco"), never the flatpak/bwrap wrappers around it.
+gsr_with() { local p; for p in $(pgrep -u "$UID" -x gpu-screen-reco); do
+    tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qE -- "$1" && { echo "$p"; return; }; done; }
+replay_pid() { gsr_with ' -r [0-9]+ '; }
+rec_pid()    { gsr_with " -o $RECS/"; }
+installed()  { flatpak info "$APP" >/dev/null 2>&1; }
+newest()     { ls -t "$1"/*.mp4 2>/dev/null | head -1; }
+
+case "${1:-}" in
+run)
+    installed || { echo "GPU Screen Recorder not installed yet (it arrives with the app set)"; exit 0; }
+    [ -e "$STATE/replay-off" ] && { echo "replay turned off by the user"; exit 0; }
+    [ -e "$STATE/studymode" ] && [ "$(cat "$STATE/studymode")" = on ] && { echo "Study Mode is on"; exit 0; }
+    mkdir -p "$CLIPS" "$RECS" "$STATE"; rm -f "$STATE/recording"
+    # 60 fps, H.264 at a constant 40 Mbit/s (plays everywhere, ~300 MB of RAM for 60 s),
+    # desktop audio and the microphone as two tracks
+    exec flatpak run --command=gpu-screen-recorder "$APP" \
+        -w portal -restore-portal-session yes -portal-session-token-filepath "$STATE/gsr-replay-token" \
+        -f 60 -r 60 -replay-storage ram -c mp4 -k h264 -bm cbr -q 40000 \
+        -a default_output -a default_input -cursor yes -v no \
+        -o "$CLIPS" -ro "$RECS" ;;
+stop)   # used by toggle and Study Mode; flatpak keeps the recorder in its own scope, so make sure it ends
+    systemctl --user stop obsidian-bloom-replay.service
+    pid=$(replay_pid); [ -n "$pid" ] && kill -INT "$pid"; rm -f "$STATE/recording"; exit 0 ;;
+start)  [ -e "$STATE/replay-off" ] || systemctl --user start obsidian-bloom-replay.service; exit 0 ;;
+save)
+    pid=$(replay_pid)
+    if [ -z "$pid" ]; then ICON=dialog-information note "Instant replay is off" "Turn it on with Alt+Shift+F10."; exit 1; fi
+    before=$(newest "$CLIPS")
+    kill -USR1 "$pid"
+    for _ in $(seq 30); do sleep 0.5; now=$(newest "$CLIPS"); [ -n "$now" ] && [ "$now" != "$before" ] && break; done
+    if [ -n "$now" ] && [ "$now" != "$before" ]; then ICON=emblem-videos note "Clip saved" "${now#"$HOME"/}"; else note "Clip not saved" "Nothing came back from the recorder."; fi ;;
+toggle)
+    if [ -n "$(replay_pid)" ]; then
+        touch "$STATE/replay-off"; "$0" stop
+        ICON=media-playback-stop note "Instant replay off" "Alt+Shift+F10 turns it back on."
+    else
+        rm -f "$STATE/replay-off"; systemctl --user restart obsidian-bloom-replay.service; sleep 2
+        if [ -n "$(replay_pid)" ]; then note "Instant replay on" "Alt+F10 saves the last 60 seconds."
+        else ICON=dialog-warning note "Instant replay didn't start" "Is GPU Screen Recorder installed? (journalctl --user -u obsidian-bloom-replay)"; fi
+    fi ;;
+record)
+    pid=$(replay_pid)
+    if [ -n "$pid" ]; then   # recording rides on the replay process (one capture, one encoder)
+        if [ -e "$STATE/recording" ]; then rm -f "$STATE/recording"; kill -RTMIN "$pid"; ICON=media-playback-stop note "Recording saved" "In ${RECS#"$HOME"/}"
+        else touch "$STATE/recording"; kill -RTMIN "$pid"; note "Recording" "Alt+F9 again to stop."; fi
+    elif [ -n "$(rec_pid)" ]; then
+        kill -INT "$(rec_pid)"; ICON=media-playback-stop note "Recording saved" "In ${RECS#"$HOME"/}"
+    else
+        installed || { ICON=dialog-warning note "Recorder not installed yet" "It installs in the background after login."; exit 1; }
+        mkdir -p "$RECS"
+        note "Recording" "Alt+F9 again to stop."
+        setsid flatpak run --command=gpu-screen-recorder "$APP" -w portal -restore-portal-session yes \
+            -portal-session-token-filepath "$STATE/gsr-record-token" -f 60 -c mp4 -k h264 \
+            -a default_output -a default_input -v no -o "$RECS/Recording_$(date +%F_%H-%M-%S).mp4" >/dev/null 2>&1 &
+    fi ;;
+*) echo "usage: replay run|save|toggle|record|stop|start"; exit 2 ;;
+esac

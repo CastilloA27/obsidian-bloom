@@ -41,4 +41,13 @@ fi
 rc=$?
 # Session over: stop the session target so the next login starts clean
 systemctl --user stop hyprland-session.target graphical-session.target 2>/dev/null
+# Leave nothing Obsidian Bloom-only behind for a Plasma login (ADD.md P1: separate configs):
+# drop the session's environment from the shared systemd user manager, and take our GTK import
+# line back out of gtk.css (Plasma would also rewrite it, but not if it's an app opened first).
+systemctl --user unset-environment QT_QPA_PLATFORMTHEME KITTY_CONFIG_DIRECTORY XCURSOR_THEME XCURSOR_SIZE \
+    HYPRCURSOR_SIZE HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP 2>/dev/null
+for g in gtk-3.0 gtk-4.0; do
+    css="${XDG_CONFIG_HOME:-$HOME/.config}/$g/gtk.css"
+    [ -f "$css" ] && [ ! -L "$css" ] && sed -i "/^@import 'obsidian-bloom.css';\$/d" "$css"
+done
 exit $rc

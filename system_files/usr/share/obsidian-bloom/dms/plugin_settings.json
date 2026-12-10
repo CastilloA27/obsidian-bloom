@@ -1,11 +1,20 @@
 {
-  "obGamesShelf": {
-    "enabled": true
-  },
-  "obDesktopIcons": {
-    "enabled": true
-  },
-  "obBulge": {
-    "enabled": true
-  }
+    "obGamesShelf": {
+        "enabled": true
+    },
+    "obDesktopIcons": {
+        "enabled": true
+    },
+    "obBulge": {
+        "enabled": true
+    },
+    "obGameMode": {
+        "enabled": true
+    },
+    "obStudyMode": {
+        "enabled": true
+    },
+    "obBootWindows": {
+        "enabled": true
+    }
 }

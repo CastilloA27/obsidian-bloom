@@ -23,6 +23,8 @@ hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
+-- Session-only kitty config, so kitty under Plasma stays stock (ADD.md P1: separate configs)
+hl.env("KITTY_CONFIG_DIRECTORY", "/usr/share/obsidian-bloom/kitty")
 -- NVIDIA (open kernel module) on Wayland
 hl.env("LIBVA_DRIVER_NAME", "nvidia")
 hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
@@ -194,6 +196,17 @@ hl.window_rule({
     no_anim = true,
     no_dim = true,
 })
+-- Voltage (the owner's YouTube Music client): the mini-player floats above everything on every screen.
+-- Class/title are a best guess until the Linux build exists (Tauri uses the app name); adjust then.
+hl.window_rule({
+    name = "voltage-mini",
+    match = { class = "(?i)^(voltage|com\\.voltage.*)$", title = "(?i).*mini.*" },
+    float = true,
+    pin = true,
+    keep_aspect_ratio = true,
+    no_initial_focus = true,
+    no_blur = true,
+})
 hl.window_rule({
     name = "fix-xwayland-drags",
     match = { class = "^$", title = "^$", xwayland = true, float = true, fullscreen = false, pin = false },
@@ -218,6 +231,10 @@ hl.bind("ALT + F4",         hl.dsp.window.close())
 hl.bind("Print",              hl.dsp.exec_cmd("dms screenshot full"))
 hl.bind("SUPER + SHIFT + S",  hl.dsp.exec_cmd("dms screenshot region"))
 hl.bind("ALT + Print",        hl.dsp.exec_cmd("dms screenshot window"))
+-- Instant replay / recording (GPU Screen Recorder; Windows Game Bar-style keys)
+hl.bind("ALT + F10",          hl.dsp.exec_cmd("/usr/libexec/obsidian-bloom/replay save"))
+hl.bind("ALT + SHIFT + F10",  hl.dsp.exec_cmd("/usr/libexec/obsidian-bloom/replay toggle"))
+hl.bind("ALT + F9",           hl.dsp.exec_cmd("/usr/libexec/obsidian-bloom/replay record"))
 -- Keybind cheat sheet
 hl.bind("SUPER + slash",      hl.dsp.exec_cmd("dms ipc call keybinds toggle hyprland"))
 hl.bind(mod .. " + up",     hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))

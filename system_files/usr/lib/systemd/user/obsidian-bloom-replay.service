@@ -1,0 +1,14 @@
+[Unit]
+Description=Obsidian Bloom: instant replay buffer (GPU Screen Recorder)
+PartOf=graphical-session.target
+After=graphical-session.target obsidian-bloom-flatpaks.service
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/obsidian-bloom/replay run
+# Stopping with SIGINT discards the buffer cleanly
+KillSignal=SIGINT
+Restart=on-failure
+RestartSec=10

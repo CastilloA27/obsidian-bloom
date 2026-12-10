@@ -1,0 +1,9 @@
+[Unit]
+Description=Obsidian Bloom: install the app set from Flathub (once)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/obsidian-bloom/install-flatpaks
+Nice=10
