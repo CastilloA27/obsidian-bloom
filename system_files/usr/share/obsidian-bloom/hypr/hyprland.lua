@@ -138,6 +138,9 @@ hl.animation({ leaf = "layersIn",    enabled = true, speed = 3,   bezier = "ease
 hl.animation({ leaf = "layersOut",   enabled = true, speed = 2,   bezier = "easeIn",  style = "fade" })
 hl.animation({ leaf = "workspaces",  enabled = false })  -- single desktop
 
+-- Desktop glue: minimize/restore, raise, Game Mode, day/night, wallpaper (glue.lua)
+local OB = dofile("/usr/share/obsidian-bloom/hypr/glue.lua")
+
 ------------------------------------------------------------------
 -- Windows: everything floats; games are left alone
 ------------------------------------------------------------------
