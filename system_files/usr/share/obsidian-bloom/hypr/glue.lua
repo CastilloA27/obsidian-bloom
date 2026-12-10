@@ -87,6 +87,12 @@ end
 ------------------------------------------------------------------
 hl.on("hyprland.start", function()
     hl.exec_cmd("/usr/libexec/obsidian-bloom/next-wallpaper")
+    -- DMS remembers light/dark on its own; bring it, GTK and kitty in line with the saved mode at login
+    local mode = read_state("mode", "night")
+    local dms = mode == "night" and "dark" or "light"
+    hl.exec_cmd("sh -c 'for i in $(seq 30); do dms ipc call theme " .. dms .. " >/dev/null 2>&1 && break; sleep 0.5; done'")
+    hl.exec_cmd("gsettings set org.gnome.desktop.interface color-scheme " .. (mode == "night" and "prefer-dark" or "default"))
+    hl.exec_cmd("/usr/libexec/obsidian-bloom/apply-mode " .. mode)
 end)
 
 ------------------------------------------------------------------

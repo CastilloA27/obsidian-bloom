@@ -1,0 +1,18 @@
+{
+  "currentThemeName": "custom",
+  "customThemeFile": "/usr/share/obsidian-bloom/themes/dms/theme.json",
+  "fontFamily": "Inter",
+  "monoFontFamily": "JetBrains Mono",
+  "dockConfigs": [
+    {
+      "id": "dock",
+      "name": "Dock",
+      "enabled": true,
+      "position": 1,
+      "autoHide": true,
+      "taskbarAlign": "center",
+      "restoreSpecialWorkspaceOnClick": true,
+      "indicatorStyle": "circle"
+    }
+  ]
+}

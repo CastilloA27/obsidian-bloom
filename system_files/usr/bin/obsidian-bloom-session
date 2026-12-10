@@ -3,6 +3,13 @@
 # The user's ~/.config/hypr/hyprland.lua (if present) always wins.
 USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
 SYS_CFG=/usr/share/obsidian-bloom/hypr/hyprland.lua
+
+# First login only: give DMS the Obsidian Bloom theme, fonts and an auto-hiding bottom dock.
+# Never touches an existing DMS config.
+DMS_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/dms/settings.json"
+if [ ! -e "$DMS_CFG" ]; then
+    mkdir -p "$(dirname "$DMS_CFG")" && cp /usr/share/obsidian-bloom/dms/settings.json "$DMS_CFG"
+fi
 if [ -f "$USER_CFG" ]; then
     exec /usr/bin/start-hyprland
 else
