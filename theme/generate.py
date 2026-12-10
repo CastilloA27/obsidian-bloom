@@ -54,6 +54,13 @@ hl.config({{
     }},
     misc = {{ background_color = "{rgba(c['base'])}" }},
 }})
+if hl.plugin.hyprbars then -- not loaded under --verify-config
+    hl.config({{ plugin = {{ hyprbars = {{
+        bar_color = "{rgba(c['raised'], c['raisedAlpha'])}",
+        col = {{ text = "{rgba(c['text'])}" }},
+        inactive_button_color = "{rgba(c['hairline'], 0.04)}",
+    }} }} }})
+end
 hl.env("XCURSOR_THEME", "{TOK['cursor'][mode]}")
 """
 

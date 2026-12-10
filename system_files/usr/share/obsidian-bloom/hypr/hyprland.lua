@@ -33,6 +33,38 @@ hl.env("NVD_BACKEND", "direct")
 ------------------------------------------------------------------
 hl.plugin.load("/usr/lib64/hyprland/plugins/hyprbars.so")
 
+-- Title bars (stock hyprbars, styled; the detached control pill comes later as a hyprbars fork).
+-- Colors are per mode in themes/<mode>/hypr-colors.lua; layout lives here.
+-- Guarded: plugins are not loaded under `Hyprland --verify-config`, so their keys would read as unknown.
+if hl.plugin.hyprbars then
+hl.config({
+    plugin = {
+        hyprbars = {
+            bar_height = 30,
+            bar_padding = 12,
+            bar_button_padding = 8,
+            bar_text_font = "Inter",
+            bar_text_size = 11,
+            bar_text_weight = "medium",
+            bar_text_align = "left",
+            bar_buttons_alignment = "right",
+            bar_blur = true,
+            bar_part_of_window = true,
+            bar_precedence_over_border = true,
+            on_double_click = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\" })'",
+        },
+    },
+})
+-- Buttons are added right to left: close, maximize, minimize. Neutral tones read on both night and day bars.
+for _, b in ipairs({
+    { icon = "\u{2715}", action = "hyprctl dispatch 'hl.dsp.window.close()'" },
+    { icon = "\u{25A2}", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\" })'" },
+    { icon = "\u{2013}", action = "hyprctl dispatch 'hl.dsp.window.move({ workspace = \"special:minimized\", follow = false })'" },
+}) do
+    hl.plugin.hyprbars.add_button({ bg_color = "rgba(8A849433)", fg_color = "rgba(8A8494ff)", size = 16, icon = b.icon, action = b.action })
+end
+end
+
 -- Snap-assist (custom): drag to an edge = half, corner = quarter, top = maximize, with a preview zone.
 -- To turn it off: touch ~/.local/state/obsidian-bloom/no-snap-assist and log in again.
 do

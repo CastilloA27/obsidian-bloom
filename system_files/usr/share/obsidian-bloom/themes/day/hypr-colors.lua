@@ -16,4 +16,11 @@ hl.config({
     },
     misc = { background_color = "rgba(F4F1F8ff)" },
 })
+if hl.plugin.hyprbars then -- not loaded under --verify-config
+    hl.config({ plugin = { hyprbars = {
+        bar_color = "rgba(FFFFFFc7)",
+        col = { text = "rgba(1C1A22ff)" },
+        inactive_button_color = "rgba(0000000a)",
+    } } })
+end
 hl.env("XCURSOR_THEME", "Bibata-Modern-Ice")
