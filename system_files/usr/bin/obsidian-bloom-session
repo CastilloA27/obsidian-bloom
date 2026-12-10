@@ -1,0 +1,10 @@
+#!/bin/bash
+# Starts Hyprland with the Obsidian Bloom defaults unless the user has their own config.
+# The user's ~/.config/hypr/hyprland.lua (if present) always wins.
+USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
+SYS_CFG=/usr/share/obsidian-bloom/hypr/hyprland.lua
+if [ -f "$USER_CFG" ]; then
+    exec /usr/bin/start-hyprland
+else
+    exec /usr/bin/start-hyprland -- --config "$SYS_CFG"
+fi

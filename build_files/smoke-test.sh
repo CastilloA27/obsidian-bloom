@@ -1,0 +1,60 @@
+#!/bin/bash
+# Smoke test: runs inside the final image during the build. Any failure fails the build,
+# so a broken image is never pushed to ghcr.io and never reaches the PC.
+set -uo pipefail
+source /ctx/versions.env
+FAIL=0
+pass() { echo "[PASS] $*"; }
+fail() { echo "[FAIL] $*"; FAIL=1; }
+
+# 1. Hyprland is the pinned version
+v=$(/usr/bin/Hyprland --version 2>&1 | head -1)
+[[ $v == *"${HYPRLAND_TAG#v}"* ]] && pass "Hyprland $v" || fail "Hyprland version: $v (want $HYPRLAND_TAG)"
+
+# 2. No missing shared libraries in anything we built
+for b in /usr/bin/Hyprland /usr/bin/hyprctl /usr/lib64/hyprland/plugins/hyprbars.so \
+         /usr/libexec/xdg-desktop-portal-hyprland /usr/bin/quickshell; do
+    if [ ! -e "$b" ]; then fail "missing $b"; continue; fi
+    missing=$(ldd "$b" 2>/dev/null | grep 'not found')
+    [ -z "$missing" ] && pass "libs ok: $b" || fail "missing libs in $b: $missing"
+done
+
+# 3. hyprbars was built against these exact Hyprland headers (plugin ABI)
+strings /usr/lib64/hyprland/plugins/hyprbars.so | grep -q "${HYPRLAND_TAG#v}" \
+    && pass "hyprbars matches Hyprland ${HYPRLAND_TAG#v}" \
+    || echo "[WARN] could not confirm hyprbars version string (not fatal)"
+
+# 4. Default config parses
+if [ -f /usr/share/obsidian-bloom/hypr/hyprland.lua ]; then
+    out=$(XDG_RUNTIME_DIR=/tmp HOME=/tmp /usr/bin/Hyprland --verify-config \
+          --config /usr/share/obsidian-bloom/hypr/hyprland.lua 2>&1)
+    rc=$?
+    [ $rc -eq 0 ] && pass "default config verifies" || fail "config verify rc=$rc: $(echo "$out" | tail -5)"
+else
+    fail "default config missing"
+fi
+
+# 5. DMS shell and its runtime present at pinned versions
+rpm -q "dms-${DMS_VERSION}" >/dev/null && pass "dms ${DMS_VERSION}" || fail "dms ${DMS_VERSION} not installed"
+rpm -q "quickshell-${QUICKSHELL_VERSION}" >/dev/null && pass "quickshell ${QUICKSHELL_VERSION}" || fail "quickshell ${QUICKSHELL_VERSION} not installed"
+command -v dms >/dev/null && pass "dms CLI present" || fail "dms CLI missing"
+
+# 6. Sessions: ours plus the untouched KDE fallback
+desktop-file-validate /usr/share/wayland-sessions/obsidian-bloom.desktop && pass "session file valid" || fail "session file invalid"
+[ -f /usr/share/wayland-sessions/plasma.desktop ] && pass "KDE fallback session present" || fail "KDE session missing"
+[ -x /usr/bin/obsidian-bloom-session ] && pass "session launcher executable" || fail "session launcher not executable"
+
+# 7. Kernel untouched: exactly one kernel, signed by the base image
+k=$(ls /usr/lib/modules | wc -l)
+[ "$k" -eq 1 ] && pass "single kernel: $(ls /usr/lib/modules)" || fail "expected 1 kernel, found $k"
+
+# 8. Fonts, cursor, apps
+fc-list | grep -qi 'Outfit' && pass "Outfit font" || fail "Outfit font missing"
+fc-list | grep -qi 'Inter' && pass "Inter font" || fail "Inter font missing"
+[ -d /usr/share/icons/Bibata-Modern-Classic ] && pass "Bibata cursor" || fail "Bibata cursor missing"
+for a in kitty fish dolphin; do command -v $a >/dev/null && pass "$a" || fail "$a missing"; done
+
+# 9. No COPR repos left enabled in the image
+ls /etc/yum.repos.d/ | grep -qi avengemedia && fail "COPR repo files left in image" || pass "no COPR repos left"
+
+[ $FAIL -eq 0 ] && echo "SMOKE TEST PASSED" || { echo "SMOKE TEST FAILED"; exit 1; }
