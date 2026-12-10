@@ -60,7 +60,12 @@ grep -qi 'Inter' <<<"$FONTS" && pass "Inter font" || fail "Inter font missing"
 [ -d /usr/share/icons/Bibata-Modern-Classic ] && pass "Bibata cursor" || fail "Bibata cursor missing"
 for a in kitty fish dolphin; do command -v $a >/dev/null && pass "$a" || fail "$a missing"; done
 
-# 9. No COPR repos left enabled in the image
+# 9. Games shelf plugin: manifest parses, helper runs and returns a JSON list
+GS=/etc/xdg/quickshell/dms-plugins/obGamesShelf
+python3 -c "import json;d=json.load(open('$GS/plugin.json'));assert d['type']=='launcher'" 2>/dev/null && [ -f $GS/GamesShelf.qml ] && pass "games shelf plugin" || fail "games shelf plugin broken"
+out=$(HOME=/tmp/gs-home /usr/libexec/obsidian-bloom/list-games 2>&1) && [ "$out" = "[]" ] && pass "list-games helper" || fail "list-games: $out"
+
+# 10. No COPR repos left enabled in the image
 ls /etc/yum.repos.d/ | grep -qi avengemedia && fail "COPR repo files left in image" || pass "no COPR repos left"
 
 [ $FAIL -eq 0 ] && echo "SMOKE TEST PASSED" || { echo "SMOKE TEST FAILED"; exit 1; }

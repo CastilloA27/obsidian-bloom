@@ -6,10 +6,12 @@ SYS_CFG=/usr/share/obsidian-bloom/hypr/hyprland.lua
 
 # First login only: give DMS the Obsidian Bloom theme, fonts and an auto-hiding bottom dock.
 # Never touches an existing DMS config.
-DMS_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/dms/settings.json"
-if [ ! -e "$DMS_CFG" ]; then
-    mkdir -p "$(dirname "$DMS_CFG")" && cp /usr/share/obsidian-bloom/dms/settings.json "$DMS_CFG"
-fi
+DMS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/dms"
+for f in settings.json plugin_settings.json; do
+    if [ ! -e "$DMS_DIR/$f" ]; then
+        mkdir -p "$DMS_DIR" && cp "/usr/share/obsidian-bloom/dms/$f" "$DMS_DIR/$f"
+    fi
+done
 if [ -f "$USER_CFG" ]; then
     exec /usr/bin/start-hyprland
 else

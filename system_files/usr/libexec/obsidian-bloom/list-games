@@ -1,0 +1,86 @@
+#!/usr/bin/python3 -I
+"""List installed Steam and Heroic games as JSON for the Games shelf.
+
+Output: [{"name", "source", "launch": [argv], "image": "file://..." or ""}]
+Read-only: only reads Steam/Heroic metadata files in the user's home.
+"""
+import glob, hashlib, json, os, re, sys
+
+HOME = os.path.expanduser("~")
+STEAM_ROOTS = [f"{HOME}/.local/share/Steam", f"{HOME}/.steam/steam",
+               f"{HOME}/.var/app/com.valvesoftware.Steam/.local/share/Steam"]
+HEROIC_DIRS = [f"{HOME}/.config/heroic", f"{HOME}/.var/app/com.heroicgameslauncher.hgl/config/heroic"]
+STEAM_SKIP = re.compile(r"^(Proton|Steam Linux Runtime|Steamworks Common|SteamVR)", re.I)
+
+
+def vdf_values(text, key):
+    return re.findall(r'"%s"\s+"([^"]*)"' % re.escape(key), text, re.I)
+
+
+def steam_games():
+    games, seen = [], set()
+    for root in STEAM_ROOTS:
+        if not os.path.isdir(root):
+            continue
+        libs = {os.path.realpath(root)}
+        try:
+            libs |= {os.path.realpath(p) for p in vdf_values(open(f"{root}/steamapps/libraryfolders.vdf").read(), "path")}
+        except OSError:
+            pass
+        for lib in libs:
+            for acf in glob.glob(f"{lib}/steamapps/appmanifest_*.acf"):
+                try:
+                    t = open(acf, errors="ignore").read()
+                except OSError:
+                    continue
+                appid = (vdf_values(t, "appid") or [""])[0]
+                name = (vdf_values(t, "name") or [""])[0]
+                if not appid or appid in seen or not name or STEAM_SKIP.match(name) or appid == "228980":
+                    continue
+                seen.add(appid)
+                cache = f"{root}/appcache/librarycache/{appid}"
+                img = ""
+                for pat in ("library_600x900*.jpg", "library_capsule*.jpg", "header.jpg", "*.jpg"):
+                    hits = sorted(glob.glob(f"{cache}/**/{pat}", recursive=True))
+                    if hits:
+                        img = hits[0]
+                        break
+                games.append({"name": name, "source": "Steam",
+                              "launch": ["steam", f"steam://rungameid/{appid}"],
+                              "image": f"file://{img}" if img else ""})
+    return games
+
+
+def heroic_games():
+    games = []
+    for d in HEROIC_DIRS:
+        try:
+            installed = json.load(open(f"{d}/legendaryConfig/legendary/installed.json"))
+        except (OSError, ValueError):
+            continue
+        art = {}
+        try:
+            lib = json.load(open(f"{d}/store_cache/legendary_library.json"))
+            lib = lib.get("library", lib) if isinstance(lib, dict) else lib
+            for g in (lib.values() if isinstance(lib, dict) else lib):
+                if isinstance(g, dict) and g.get("app_name"):
+                    art[g["app_name"]] = [g.get(k) for k in ("art_square", "art_cover") if g.get(k)]
+        except (OSError, ValueError):
+            pass
+        for app, info in installed.items():
+            img = ""
+            for url in art.get(app, []):
+                f = f"{d}/images-cache/{hashlib.sha256(url.encode()).hexdigest()}"
+                if os.path.exists(f):
+                    img = f"file://{f}"
+                    break
+            games.append({"name": info.get("title", app), "source": "Epic",
+                          "launch": ["xdg-open", f"heroic://launch?appName={app}&runner=legendary"],
+                          "image": img})
+        break
+    return games
+
+
+if __name__ == "__main__":
+    out = sorted(steam_games() + heroic_games(), key=lambda g: g["name"].lower())
+    json.dump(out, sys.stdout)
