@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Obsidian Bloom
+Comment=Hyprland (floating) with the DMS shell
+Exec=/usr/bin/obsidian-bloom-session
+Type=Application
+DesktopNames=Hyprland;Obsidian
+Keywords=wayland;hyprland;dms;

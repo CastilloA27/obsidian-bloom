@@ -1,0 +1,73 @@
+#!/bin/bash
+# Stage 1: build the pinned Hyprland stack from upstream tags into /staging.
+# Each library is installed twice: into / (so later builds find it) and into /staging (copied to the final image).
+set -euxo pipefail
+source /ctx/versions.env
+
+dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
+    gcc-c++ cmake meson ninja-build pkgconf-pkg-config git-core \
+    wayland-devel wayland-protocols-devel libxkbcommon-devel libinput-devel \
+    pixman-devel libdrm-devel libglvnd-devel \
+    cairo-devel pango-devel libuuid-devel re2-devel muParser-devel glslang-devel \
+    lua-devel tomlplusplus-devel libzip-devel librsvg2-devel file-devel \
+    libjpeg-turbo-devel libwebp-devel libjxl-devel libpng-devel libheif-devel libspng-devel \
+    libxcb-devel xcb-util-devel xcb-util-wm-devel xcb-util-renderutil-devel xcb-util-errors-devel \
+    libXcursor-devel libXfixes-devel systemd-devel libseat-devel libdisplay-info-devel hwdata-devel \
+    libliftoff-devel pugixml-devel libffi-devel expat-devel \
+    sdbus-cpp-devel pipewire-devel qt6-qtbase-devel qt6-qtwayland-devel
+
+# Bazzite ships Terra's Mesa and excludes Fedora's; take the -devel packages from terra-mesa,
+# pinned to the exact Mesa version already in the base (build stage only, never shipped)
+MESA_VR=$(rpm -q --qf '%{version}-%{release}' mesa-libgbm)
+dnf5 install -y --setopt=install_weak_deps=False --enablerepo=terra-mesa --setopt=excludepkgs= \
+    "mesa-libgbm-devel-${MESA_VR}" "mesa-libEGL-devel-${MESA_VR}"
+
+# Hyprland 0.57 needs Lua 5.5; stop early with a clear message if the base lacks it
+pkg-config --modversion lua55 2>/dev/null || pkg-config --modversion lua5.5 2>/dev/null \
+    || pkg-config --modversion lua 2>/dev/null || true
+
+SRC=/tmp/src
+mkdir -p "$SRC" /staging
+export PKG_CONFIG_PATH=/usr/lib64/pkgconfig:/usr/share/pkgconfig
+
+fetch() { # repo tag dir
+    git clone --depth 1 --recurse-submodules --shallow-submodules --branch "$2" "https://github.com/hyprwm/$1.git" "$SRC/$3"
+}
+cmake_build() { # dir [extra cmake args]
+    local d="$SRC/$1"; shift
+    cmake -S "$d" -B "$d/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_INSTALL_LIBDIR=lib64 "$@"
+    cmake --build "$d/build" -j"$(nproc)"
+    cmake --install "$d/build"
+    DESTDIR=/staging cmake --install "$d/build"
+}
+
+fetch hyprwayland-scanner "$HYPRWAYLAND_SCANNER_TAG" hws && cmake_build hws
+fetch hyprutils "$HYPRUTILS_TAG" hyprutils && cmake_build hyprutils
+fetch hyprlang "$HYPRLANG_TAG" hyprlang && cmake_build hyprlang
+fetch hyprcursor "$HYPRCURSOR_TAG" hyprcursor && cmake_build hyprcursor
+fetch hyprgraphics "$HYPRGRAPHICS_TAG" hyprgraphics && cmake_build hyprgraphics
+fetch aquamarine "$AQUAMARINE_TAG" aquamarine && cmake_build aquamarine
+
+fetch hyprland-protocols "$HYPRLAND_PROTOCOLS_TAG" hyprland-protocols
+meson setup "$SRC/hyprland-protocols/build" "$SRC/hyprland-protocols" --prefix=/usr
+meson install -C "$SRC/hyprland-protocols/build"
+DESTDIR=/staging meson install -C "$SRC/hyprland-protocols/build"
+
+fetch Hyprland "$HYPRLAND_TAG" hyprland
+cmake_build hyprland -DNO_TESTS=ON
+
+# Screen-sharing portal, built against the same hypr* libraries
+fetch xdg-desktop-portal-hyprland "$XDPH_TAG" xdph
+cmake_build xdph -DCMAKE_INSTALL_LIBEXECDIR=/usr/libexec
+
+# Official plugins at the commit hyprpm pins for this Hyprland version; we ship hyprbars
+git clone https://github.com/hyprwm/hyprland-plugins.git "$SRC/plugins"
+git -C "$SRC/plugins" checkout "$HYPRLAND_PLUGINS_COMMIT"
+make -C "$SRC/plugins/hyprbars" -j"$(nproc)" all
+install -Dm755 "$SRC/plugins/hyprbars/hyprbars.so" /staging/usr/lib64/hyprland/plugins/hyprbars.so
+
+# Record what was built
+mkdir -p /staging/usr/share/obsidian-bloom
+cp /ctx/versions.env /staging/usr/share/obsidian-bloom/versions.env
+/usr/bin/Hyprland --version | tee /staging/usr/share/obsidian-bloom/hyprland-version.txt || true

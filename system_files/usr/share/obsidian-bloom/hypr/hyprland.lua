@@ -1,0 +1,177 @@
+-- Obsidian Bloom: default Hyprland config (system copy).
+-- A user config at ~/.config/hypr/hyprland.lua replaces this file entirely.
+-- Values follow docs/SPEC.md (design language + motion language). Night palette.
+
+------------------------------------------------------------------
+-- Monitors (the owner's desk; anything else falls back to auto)
+------------------------------------------------------------------
+hl.monitor({ output = "DP-1",     mode = "1920x1080@60",  position = "0x0",    scale = 1 })
+hl.monitor({ output = "DP-2",     mode = "1920x1080@240", position = "1920x0", scale = 1 }) -- Acer XV240Y, primary
+hl.monitor({ output = "HDMI-A-2", mode = "1920x1080@60",  position = "3840x0", scale = 1 })
+hl.monitor({ output = "",         mode = "preferred",     position = "auto",   scale = "auto" })
+
+------------------------------------------------------------------
+-- Session start: systemd/dbus environment, then the DMS shell
+------------------------------------------------------------------
+hl.on("hyprland.start", function()
+    hl.exec_cmd("dbus-update-activation-environment --systemd --all")
+    hl.exec_cmd("systemctl --user start hyprland-session.target")
+    hl.exec_cmd("dms run")
+end)
+
+hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")
+hl.env("XCURSOR_SIZE", "24")
+hl.env("HYPRCURSOR_SIZE", "24")
+hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
+-- NVIDIA (open kernel module) on Wayland
+hl.env("LIBVA_DRIVER_NAME", "nvidia")
+hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
+hl.env("NVD_BACKEND", "direct")
+
+------------------------------------------------------------------
+-- Plugins built into the image against this exact Hyprland
+------------------------------------------------------------------
+hl.plugin.load("/usr/lib64/hyprland/plugins/hyprbars.so")
+
+------------------------------------------------------------------
+-- Look: tokens from SPEC.md (accent #A020F0, accent-2 #D04BE8)
+------------------------------------------------------------------
+hl.config({
+    general = {
+        gaps_in = 6,           -- 12 px between snapped floating windows
+        gaps_out = 16,         -- 16 px from the frame
+        float_gaps = 16,
+        border_size = 2,
+        col = {
+            active_border = { colors = { "rgba(a020f0ff)", "rgba(d04be8ff)" }, angle = 45 },
+            inactive_border = "rgba(ffffff14)", -- hairline, 8%
+        },
+        resize_on_border = true,
+        extend_border_grab_area = 12,
+        snap = {
+            enabled = true,
+            window_gap = 12,
+            monitor_gap = 16,
+            respect_gaps = true,
+        },
+        allow_tearing = true,  -- only games that ask for it (window rule below)
+        layout = "dwindle",    -- every window floats anyway (rule below)
+    },
+
+    decoration = {
+        rounding = 16,
+        rounding_power = 2.4,  -- slightly squircle
+        active_opacity = 1.0,
+        inactive_opacity = 1.0,
+        dim_inactive = true,
+        dim_strength = 0.12,
+        shadow = {
+            enabled = true,
+            range = 40,
+            render_power = 3,
+            color = "rgba(a020f055)",          -- "lit from within" purple glow
+            color_inactive = "rgba(00000066)", -- neutral for unfocused
+        },
+        blur = {
+            enabled = true,
+            variant = 0,       -- kawase at night; day mode switches to acrylic
+            size = 8,
+            passes = 3,
+            vibrancy = 0.2,
+            new_optimizations = true,
+            popups = true,
+        },
+    },
+
+    animations = { enabled = true },
+
+    misc = {
+        disable_hyprland_logo = true,
+        disable_splash_rendering = true,
+        background_color = "rgb(000000)",
+        focus_on_activate = true,
+        vrr = 3,               -- adaptive sync for full-screen games
+    },
+
+    cursor = {
+        no_hardware_cursors = false,
+    },
+
+    render = {
+        direct_scanout = 2,    -- games get immediate presentation
+        cm_auto_hdr = 1,
+    },
+
+    input = {
+        kb_layout = "us",
+        follow_mouse = 2,      -- focus follows click, like a classic desktop
+        sensitivity = 0,
+        numlock_by_default = true,
+    },
+})
+
+------------------------------------------------------------------
+-- Motion: SPEC.md "Motion language" (targets, tuned in the prototype)
+------------------------------------------------------------------
+hl.curve("bloomSpring", { type = "spring", mass = 1, stiffness = 260, damping = 22 })  -- slight overshoot
+hl.curve("easeOut",     { type = "bezier", points = { {0.16, 1}, {0.3, 1} } })
+hl.curve("easeIn",      { type = "bezier", points = { {0.5, 0}, {0.75, 0} } })
+hl.curve("smooth",      { type = "bezier", points = { {0.4, 0}, {0.2, 1} } })
+
+-- speed is in 100 ms units: 2.5 = 250 ms
+hl.animation({ leaf = "windowsIn",   enabled = true, speed = 2.5, spring = "bloomSpring", style = "popin 92%" })
+hl.animation({ leaf = "windowsOut",  enabled = true, speed = 1.8, bezier = "easeIn",      style = "popin 95%" })
+hl.animation({ leaf = "windowsMove", enabled = true, speed = 3,   bezier = "easeOut" })
+hl.animation({ leaf = "fadeIn",      enabled = true, speed = 2.5, bezier = "easeOut" })
+hl.animation({ leaf = "fadeOut",     enabled = true, speed = 1.8, bezier = "easeIn" })
+hl.animation({ leaf = "fadeDim",     enabled = true, speed = 3,   bezier = "smooth" })
+hl.animation({ leaf = "border",      enabled = true, speed = 3,   bezier = "smooth" })
+hl.animation({ leaf = "borderangle", enabled = true, speed = 70,  bezier = "smooth", style = "loop" }) -- 7 s idle drift
+hl.animation({ leaf = "layersIn",    enabled = true, speed = 3,   bezier = "easeOut", style = "fade" })
+hl.animation({ leaf = "layersOut",   enabled = true, speed = 2,   bezier = "easeIn",  style = "fade" })
+hl.animation({ leaf = "workspaces",  enabled = false })  -- single desktop
+
+------------------------------------------------------------------
+-- Windows: everything floats; games are left alone
+------------------------------------------------------------------
+hl.window_rule({ name = "float-all", match = { class = ".*" }, float = true })
+hl.window_rule({ name = "center-new", match = { class = ".*", float = true }, center = true })
+hl.window_rule({
+    name = "games-immediate",
+    match = { class = "^(steam_app_.*|gamescope|Fortnite.*)$" },
+    immediate = true,
+    no_blur = true,
+    no_anim = true,
+    no_dim = true,
+})
+hl.window_rule({
+    name = "fix-xwayland-drags",
+    match = { class = "^$", title = "^$", xwayland = true, float = true, fullscreen = false, pin = false },
+    no_focus = true,
+})
+hl.layer_rule({ name = "dms-blur", match = { namespace = "^dms:.*" }, blur = true, ignore_alpha = 0.2 })
+
+------------------------------------------------------------------
+-- Keys (DMS actions; Windows-like where it matters)
+------------------------------------------------------------------
+local mod = "SUPER"
+hl.bind(mod .. " + Return", hl.dsp.exec_cmd("kitty"))
+hl.bind(mod .. " + E",      hl.dsp.exec_cmd("dolphin"))
+hl.bind(mod .. " + space",  hl.dsp.exec_cmd("dms ipc call spotlight toggle"))
+hl.bind(mod .. " + A",      hl.dsp.exec_cmd("dms ipc call control-center toggle"))
+hl.bind(mod .. " + TAB",    hl.dsp.exec_cmd("dms ipc call hypr toggleOverview"))
+hl.bind(mod .. " + V",      hl.dsp.exec_cmd("dms ipc call clipboard toggle"))
+hl.bind(mod .. " + L",      hl.dsp.exec_cmd("dms ipc call lock lock"))
+hl.bind(mod .. " + X",      hl.dsp.exec_cmd("dms ipc call powermenu toggle"))
+hl.bind("ALT + F4",         hl.dsp.window.close())
+hl.bind(mod .. " + up",     hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
+hl.bind(mod .. " + F",      hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))
+hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
+hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
+
+hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("dms ipc call audio increment 3"), { locked = true, repeating = true })
+hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("dms ipc call audio decrement 3"), { locked = true, repeating = true })
+hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("dms ipc call audio mute"),        { locked = true })
+hl.bind("XF86AudioPlay",        hl.dsp.exec_cmd("dms ipc call mpris playPause"),   { locked = true })
+hl.bind("XF86AudioNext",        hl.dsp.exec_cmd("dms ipc call mpris next"),        { locked = true })
+hl.bind("XF86AudioPrev",        hl.dsp.exec_cmd("dms ipc call mpris previous"),    { locked = true })
