@@ -11,7 +11,8 @@ on:
     branches:
       - main
     paths-ignore:
-      - '**/README.md'
+      - '**/*.md'
+      - 'docs/**'
   workflow_dispatch:
 
 env:
