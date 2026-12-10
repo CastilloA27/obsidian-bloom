@@ -14,7 +14,7 @@ dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
     libxcb-devel xcb-util-devel xcb-util-wm-devel xcb-util-renderutil-devel xcb-util-errors-devel \
     libXcursor-devel libXfixes-devel systemd-devel libseat-devel libdisplay-info-devel hwdata-devel \
     libliftoff-devel pugixml-devel libffi-devel expat-devel \
-    sdbus-cpp-devel pipewire-devel qt6-qtbase-devel qt6-qtwayland-devel
+    sdbus-cpp-devel pipewire-devel qt6-qtbase-devel qt6-qtwayland-devel libeis-devel lcms2-devel libcanberra-devel
 
 # Bazzite ships Terra's Mesa and excludes Fedora's; take the -devel packages from terra-mesa,
 # pinned to the exact Mesa version already in the base (build stage only, never shipped)
