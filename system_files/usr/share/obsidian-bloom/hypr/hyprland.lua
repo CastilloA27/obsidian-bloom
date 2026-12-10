@@ -94,7 +94,7 @@ hl.config({
     },
 
     cursor = {
-        no_hardware_cursors = false,
+        no_hardware_cursors = 2, -- Auto: software cursor where hardware cursors misbehave (nested, some NVIDIA setups)
     },
 
     render = {
