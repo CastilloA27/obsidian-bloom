@@ -12,4 +12,11 @@ mapfile -t tagged < <(printf '%s\n' "${walls[@]}" | grep -- "-$mode\.")
 (( ${#tagged[@]} )) && walls=("${tagged[@]}")
 i=$(( ( $(cat "$STATE/wallpaper-index" 2>/dev/null || echo -1) + 1 ) % ${#walls[@]} ))
 echo "$i" > "$STATE/wallpaper-index"
-for _ in $(seq 20); do dms ipc call wallpaper set "${walls[$i]}" >/dev/null 2>&1 && exit 0; sleep 0.5; done
+# DMS may still be starting (and loads its saved wallpaper on startup), so keep setting it until
+# DMS reports it back, for up to a minute
+for _ in $(seq 60); do
+    dms ipc call wallpaper set "${walls[$i]}" >/dev/null 2>&1
+    sleep 1
+    [ "$(dms ipc call wallpaper get 2>/dev/null)" = "${walls[$i]}" ] && exit 0
+done
+exit 1

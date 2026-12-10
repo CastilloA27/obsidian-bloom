@@ -1,0 +1,12 @@
+{
+    "id": "obBulge",
+    "name": "Dock Bulge",
+    "description": "Obsidian Bloom: a small glowing bulge in the frame edge where the hidden dock waits",
+    "version": "0.1.0",
+    "author": "Obsidian Bloom",
+    "type": "daemon",
+    "capabilities": ["frame"],
+    "component": "./Bulge.qml",
+    "icon": "bubble_chart",
+    "permissions": []
+}

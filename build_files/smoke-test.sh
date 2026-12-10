@@ -65,6 +65,8 @@ GS=/etc/xdg/quickshell/dms-plugins/obGamesShelf
 python3 -c "import json;d=json.load(open('$GS/plugin.json'));assert d['type']=='launcher'" 2>/dev/null && [ -f $GS/GamesShelf.qml ] && pass "games shelf plugin" || fail "games shelf plugin broken"
 DI=/etc/xdg/quickshell/dms-plugins/obDesktopIcons
 python3 -c "import json;d=json.load(open('$DI/plugin.json'));assert d['type']=='desktop'" 2>/dev/null && [ -f $DI/DesktopIcons.qml ] && pass "desktop icons plugin" || fail "desktop icons plugin broken"
+BG=/etc/xdg/quickshell/dms-plugins/obBulge
+python3 -c "import json;d=json.load(open('$BG/plugin.json'));assert d['type']=='daemon'" 2>/dev/null && [ -f $BG/Bulge.qml ] && pass "bulge plugin" || fail "bulge plugin broken"
 for f in settings plugin_settings session; do python3 -c "import json;json.load(open('/usr/share/obsidian-bloom/dms/$f.json'))" 2>/dev/null && pass "dms seed $f.json" || fail "dms seed $f.json invalid"; done
 out=$(HOME=/tmp/gs-home /usr/libexec/obsidian-bloom/list-games 2>&1) && [ "$out" = "[]" ] && pass "list-games helper" || fail "list-games: $out"
 

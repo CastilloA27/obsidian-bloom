@@ -4,5 +4,8 @@
   },
   "obDesktopIcons": {
     "enabled": true
+  },
+  "obBulge": {
+    "enabled": true
   }
 }
