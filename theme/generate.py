@@ -58,7 +58,7 @@ if hl.plugin.hyprbars then -- not loaded under --verify-config
     hl.config({{ plugin = {{ hyprbars = {{
         bar_color = "{rgba(c['raised'], c['raisedAlpha'])}",
         col = {{ text = "{rgba(c['text'])}" }},
-        inactive_button_color = "{rgba(c['hairline'], 0.04)}",
+        inactive_button_color = "rgba(00000000)", -- glyphs sit in the detached pill; no per-button circles
     }} }} }})
 end
 hl.env("XCURSOR_THEME", "{TOK['cursor'][mode]}")

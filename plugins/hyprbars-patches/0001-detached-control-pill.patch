@@ -1,0 +1,31 @@
+diff --git a/hyprbars/barDeco.cpp b/hyprbars/barDeco.cpp
+index 218b809..fa845b0 100644
+--- a/hyprbars/barDeco.cpp
++++ b/hyprbars/barDeco.cpp
+@@ -410,6 +410,26 @@ void CHyprBar::renderBarButtons(Render::CRenderContext& ctx, CBox* barBox, const
+     const bool INVALIDATEICONS = m_bButtonsDirty || m_bWindowSizeChanged;
+ 
+     int        offset = BARPADDING * scale;
++
++    // Obsidian Bloom: one detached, outlined pill behind the whole button group (SPEC "Window chrome").
++    // Neutral #8A8494 tints read on both the night and the day title bar.
++    if (visibleCount > 0) {
++        double groupW = 0, groupH = 0;
++        for (size_t i = 0; i < visibleCount; ++i) {
++            groupW += g_pGlobalState->buttons[i].size * scale + (i ? BARBUTTONPADDING * scale : 0);
++            groupH = std::max(groupH, (double)g_pGlobalState->buttons[i].size * scale);
++        }
++        const double PADX = 7.0 * scale, PADY = 4.0 * scale;
++        CBox         pill = {barBox->x + (BUTTONSRIGHT ? barBox->w - offset - groupW - PADX : offset - PADX), barBox->y + (barBox->h - groupH) / 2.0 - PADY, groupW + 2 * PADX,
++                             groupH + 2 * PADY};
++        pill.round();
++        const int    R      = sc<int>(std::round(pill.h / 2.0));
++        CHyprColor   border = CHyprColor{0x8A / 255.0, 0x84 / 255.0, 0x94 / 255.0, (m_bWindowHasFocus ? 0.40 : 0.22) * a};
++        CHyprColor   fill   = CHyprColor{0x8A / 255.0, 0x84 / 255.0, 0x94 / 255.0, (m_bWindowHasFocus ? 0.12 : 0.06) * a};
++        g_pHyprOpenGL->renderRect(ctx, pill.copy().expand(sc<int>(std::max(1.0, (double)std::round(scale)))), border, {.round = R + 1, .roundingPower = 2.F});
++        g_pHyprOpenGL->renderRect(ctx, pill, fill, {.round = R, .roundingPower = 2.F});
++    }
++
+     for (size_t i = 0; i < visibleCount; ++i) {
+         auto&      button           = g_pGlobalState->buttons[i];
+         const auto scaledButtonSize = button.size * scale;

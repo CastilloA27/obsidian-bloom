@@ -67,6 +67,8 @@ fetch hyprland-guiutils "$HYPRLAND_GUIUTILS_TAG" guiutils && cmake_build guiutil
 # Official plugins at the commit hyprpm pins for this Hyprland version; we ship hyprbars
 git clone https://github.com/hyprwm/hyprland-plugins.git "$SRC/plugins"
 git -C "$SRC/plugins" checkout "$HYPRLAND_PLUGINS_COMMIT"
+# Obsidian Bloom hyprbars changes (detached control pill); git apply fails loudly if upstream moved
+for p in /ctx/plugins/hyprbars-patches/*.patch; do git -C "$SRC/plugins" apply --verbose "$p"; done
 make -C "$SRC/plugins/hyprbars" -j"$(nproc)" all
 install -Dm755 "$SRC/plugins/hyprbars/hyprbars.so" /staging/usr/lib64/hyprland/plugins/hyprbars.so
 

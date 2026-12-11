@@ -23,6 +23,9 @@ done
 strings /usr/lib64/hyprland/plugins/hyprbars.so | grep -q "${HYPRLAND_TAG#v}" \
     && pass "hyprbars matches Hyprland ${HYPRLAND_TAG#v}" \
     || echo "[WARN] could not confirm hyprbars version string (not fatal)"
+# hyprbars carries our detached-pill patch
+grep -q 'detached control pill' /usr/share/obsidian-bloom/hypr/hyprland.lua && grep -q 'rgba(00000000)' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "hyprbars pill config" || fail "hyprbars pill config missing"
 
 # 4. Default config parses
 if [ -f /usr/share/obsidian-bloom/hypr/hyprland.lua ]; then

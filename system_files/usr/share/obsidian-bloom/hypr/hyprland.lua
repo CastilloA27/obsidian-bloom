@@ -35,7 +35,8 @@ hl.env("NVD_BACKEND", "direct")
 ------------------------------------------------------------------
 hl.plugin.load("/usr/lib64/hyprland/plugins/hyprbars.so")
 
--- Title bars (stock hyprbars, styled; the detached control pill comes later as a hyprbars fork).
+-- Title bars: hyprbars plus our patch (plugins/hyprbars-patches) that draws the detached control pill:
+-- one outlined pill on the right holding monochrome min/max/close glyphs (button circles are transparent).
 -- Colors are per mode in themes/<mode>/hypr-colors.lua; layout lives here.
 -- Guarded: plugins are not loaded under `Hyprland --verify-config`, so their keys would read as unknown.
 if hl.plugin.hyprbars then
@@ -43,8 +44,8 @@ hl.config({
     plugin = {
         hyprbars = {
             bar_height = 30,
-            bar_padding = 12,
-            bar_button_padding = 8,
+            bar_padding = 16,
+            bar_button_padding = 6,
             bar_text_font = "Inter",
             bar_text_size = 11,
             bar_text_weight = "medium",
@@ -63,7 +64,7 @@ for _, b in ipairs({
     { icon = "\u{25A2}", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\" })'" },
     { icon = "\u{2013}", action = "hyprctl eval 'OB.minimize()'" },
 }) do
-    hl.plugin.hyprbars.add_button({ bg_color = "rgba(8A849433)", fg_color = "rgba(8A8494ff)", size = 16, icon = b.icon, action = b.action })
+    hl.plugin.hyprbars.add_button({ bg_color = "rgba(00000000)", fg_color = "rgba(8A8494ff)", size = 16, icon = b.icon, action = b.action })
 end
 end
 
