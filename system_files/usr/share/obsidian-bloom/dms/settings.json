@@ -263,7 +263,7 @@
       "hoverPopoutDelay": 150,
       "island": true,
       "dot": false,
-      "islandNotificationExpand": true
+      "islandNotificationExpand": false
     }
   ]
 }

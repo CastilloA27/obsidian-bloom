@@ -15,7 +15,7 @@ HOME = os.path.expanduser("~")
 DMS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "dms")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "obsidian-bloom")
 DEFAULTS = "/usr/share/obsidian-bloom/dms"
-VERSION = 4  # bump when adding a step below
+VERSION = 5  # bump when adding a step below
 
 
 def load(path):
@@ -70,7 +70,17 @@ def step4(settings, plugins, default_settings, default_plugins):
             bar["islandNotificationExpand"] = True
 
 
-STEPS = {2: step2, 3: step3, 4: step4}
+def step5(settings, plugins, default_settings, default_plugins):
+    # The liquid neck now shows the full notification under a compact pill, so the island stays compact
+    # (undoes step4's True; the neck only draws when the island is not expanded)
+    for bar in settings.get("barConfigs") or []:
+        if isinstance(bar, dict) and bar.get("island") and bar.get("islandNotificationExpand") is True:
+            bar["islandNotificationExpand"] = False
+    # Animated day/night swap plugin (new daemon; existing users get it switched on once)
+    plugins.setdefault("obDayNight", {"enabled": True})
+
+
+STEPS = {2: step2, 3: step3, 4: step4, 5: step5}
 
 
 def main():

@@ -47,6 +47,11 @@ assert s.count(old) == 1, "DMS process popout changed: update the Obsidian Bloom
 open(p, "w").write(s.replace(old, old + "\n                        Layout.minimumWidth: singleRowWidth"))
 PY
 
+# Island notification liquid neck (SPEC #4): card hangs under the pill, joined by a waisted bridge.
+python3 /ctx/dms-patches/island-neck.py /usr/share/quickshell/dms
+# Dark Mode tile -> animated whole-desktop day/night swap (mode-swap)
+python3 /ctx/dms-patches/darkmode-tile.py /usr/share/quickshell/dms
+
 ### Apps, fonts, icons (Fedora repos)
 dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
     kitty fish \

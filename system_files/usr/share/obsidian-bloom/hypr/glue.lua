@@ -198,7 +198,8 @@ function OB.set_mode(mode)
     hl.exec_cmd("/usr/libexec/obsidian-bloom/apply-mode " .. mode)
 end
 function OB.toggle_mode()
-    OB.set_mode(read_state("mode", "night") == "night" and "day" or "night")
+    -- Animated: the obDayNight DMS plugin freezes the screens, calls OB.set_mode underneath, then reveals
+    hl.exec_cmd("/usr/libexec/obsidian-bloom/mode-swap toggle")
 end
 
 ------------------------------------------------------------------

@@ -118,6 +118,14 @@ rm -rf "$GH"
 nm -D --defined-only /usr/lib64/obsidian-bloom/qt-max-refresh.so 2>/dev/null | grep -q ' _ZNK7QScreen11refreshRateEv$' \
     && strings /usr/lib64/obsidian-bloom/qt-max-refresh.so | grep -q '^LD_PRELOAD$' \
     && pass "qt-max-refresh shim" || fail "qt-max-refresh shim missing or wrong symbol"
+grep -q "id: obNeck" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
+    && grep -q "obNeckHovered" /usr/share/quickshell/dms/Modules/DIsland/IslandController.qml \
+    && pass "island liquid neck patched" || fail "island liquid neck patch missing"
+python3 -c 'import json;d=json.load(open("/etc/xdg/quickshell/dms-plugins/obDayNight/plugin.json"));assert d["type"]=="daemon"' \
+    && grep -q 'target: "obSwap"' /etc/xdg/quickshell/dms-plugins/obDayNight/Swap.qml \
+    && bash -n /usr/libexec/obsidian-bloom/mode-swap && grep -q "mode-swap toggle" /usr/share/obsidian-bloom/hypr/glue.lua \
+    && grep -q "obsidian-bloom/mode-swap" /usr/share/quickshell/dms/Modules/ControlCenter/Widgets/DarkModeTile.qml \
+    && pass "animated day/night swap" || fail "animated day/night swap"
 # Defaults merge for existing users: adds new tiles/settings once, keeps the user's own values
 MH=$(mktemp -d); mkdir -p "$MH/.config/dms"
 echo '{"controlCenterWidgets":[{"id":"wifi"},{"id":"edit"}],"powerMenuBootEntries":[],"dankLauncherV2IncludeFilesInAll":false,"myKey":1}' > "$MH/.config/dms/settings.json"
@@ -132,7 +140,8 @@ assert "plugin_obGameMode" in ids and ids[-1] == "edit" and s["myKey"] == 1, ids
 assert s["dankLauncherV2IncludeFilesInAll"] is True and s["powerMenuBootEntries"]
 assert p["obDesktopIcons"]["enabled"] is False and p["obGamesShelf"]["noTrigger"] is True
 assert s["hyprlandResizeOnBorder"] is True
-assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "4"
+assert p["obDayNight"]["enabled"] is True
+assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "5"
 PY
 rm -rf "$MH"
 # kitty config parses cleanly for a fresh user (the session creates both included files)

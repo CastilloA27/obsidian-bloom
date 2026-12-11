@@ -21,5 +21,8 @@
     "obQuickActions": {
         "enabled": true,
         "noTrigger": true
+    },
+    "obDayNight": {
+        "enabled": true
     }
 }
