@@ -64,7 +64,12 @@ NECK = r'''
             obNeckOut.stop();
             if (shown) obNeckIn.start(); else obNeckOut.start();
         }
-        NumberAnimation { id: obNeckIn; target: obNeck; property: "progress"; to: 1; duration: root.reducedMotion ? 0 : 280; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
+        // Wait for the pill to morph into its notification face, then grow the neck out of it.
+        SequentialAnimation {
+            id: obNeckIn
+            PauseAnimation { duration: root.reducedMotion ? 0 : 140 }
+            NumberAnimation { target: obNeck; property: "progress"; to: 1; duration: root.reducedMotion ? 0 : 280; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
+        }
         NumberAnimation { id: obNeckOut; target: obNeck; property: "progress"; to: 0; duration: root.reducedMotion ? 0 : 200; easing.type: Easing.InCubic }
 
         // Animated geometry: the card grows out of the pill's width, the bridge stretches with it.
