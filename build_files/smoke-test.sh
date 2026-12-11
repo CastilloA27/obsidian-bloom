@@ -107,6 +107,13 @@ grep -q 'Obsidian Bloom: our sections above Applications' /usr/share/quickshell/
 grep -q '/usr/libexec/obsidian-bloom/dms-launch' /usr/share/obsidian-bloom/hypr/hyprland.lua \
     && [ "$(grep -c 'dms run -c /usr/share/quickshell/dms' /usr/libexec/obsidian-bloom/dms-launch)" = 2 ] \
     && pass "session runs the installed (patched) DMS UI" || fail "session runs the embedded DMS UI (patches ignored)"
+grep -q '/usr/libexec/pam_kwallet_init' /usr/share/obsidian-bloom/hypr/hyprland.lua && [ -x /usr/libexec/pam_kwallet_init ] \
+    && pass "session unlocks KWallet at login" || fail "KWallet PAM unlock not started by the session"
+GH=$(mktemp -d); mkdir -p "$GH/.config/gtk-3.0"; printf '[Settings]\ngtk-decoration-layout=icon:minimize,maximize,close\n' > "$GH/.config/gtk-3.0/settings.ini"
+HOME="$GH" XDG_CONFIG_HOME="$GH/.config" /usr/libexec/obsidian-bloom/gtk-session
+grep -qx 'gtk-decoration-layout=:' "$GH/.config/gtk-3.0/settings.ini" && grep -q 'obsidian-bloom/gtk-session' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "apps hide their own title buttons" || fail "gtk-session button layout"
+rm -rf "$GH"
 # 240 Hz shim: overrides QScreen::refreshRate and cleans LD_PRELOAD so launched apps don't inherit it
 nm -D --defined-only /usr/lib64/obsidian-bloom/qt-max-refresh.so 2>/dev/null | grep -q ' _ZNK7QScreen11refreshRateEv$' \
     && strings /usr/lib64/obsidian-bloom/qt-max-refresh.so | grep -q '^LD_PRELOAD$' \

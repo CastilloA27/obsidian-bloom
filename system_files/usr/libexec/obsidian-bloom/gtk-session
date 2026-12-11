@@ -1,0 +1,13 @@
+#!/bin/bash
+# Obsidian Bloom session: apps must not draw their own minimize/maximize/close (Firefox, Chromium/Electron
+# apps and GTK headerbars read the GTK button layout); the title-bar pill provides them. Plasma writes its
+# own layout back when it starts, so each session sets its own value at login.
+gsettings set org.gnome.desktop.wm.preferences button-layout ':' 2>/dev/null
+for f in "${XDG_CONFIG_HOME:-$HOME/.config}"/gtk-3.0/settings.ini "${XDG_CONFIG_HOME:-$HOME/.config}"/gtk-4.0/settings.ini; do
+    [ -f "$f" ] || continue
+    if grep -q '^gtk-decoration-layout=' "$f"; then
+        sed -i 's/^gtk-decoration-layout=.*/gtk-decoration-layout=:/' "$f"
+    else
+        sed -i '/^\[Settings\]/a gtk-decoration-layout=:' "$f"
+    fi
+done

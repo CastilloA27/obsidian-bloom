@@ -16,6 +16,12 @@ hl.monitor({ output = "",         mode = "preferred",     position = "auto",   s
 hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd --all")
     hl.exec_cmd("systemctl --user start hyprland-session.target")
+    -- Unlock KWallet with the login password (PAM hands it over a socket). Its autostart entry is
+    -- X-systemd-skip because Plasma starts it itself, so outside Plasma nobody did: no Secret Service,
+    -- apps fell back to plain-text passwords (Claude Desktop: "No system keyring is available").
+    hl.exec_cmd("/usr/libexec/pam_kwallet_init")
+    -- Apps hide their own title buttons (the pill has them); Plasma restores its layout in its session
+    hl.exec_cmd("/usr/libexec/obsidian-bloom/gtk-session")
     -- Run the installed DMS UI (/usr/share/quickshell/dms) instead of the copy embedded in the dms binary:
     -- the image patches the installed one (launcher section order). Same DMS version either way.
     hl.exec_cmd("/usr/libexec/obsidian-bloom/dms-launch")
