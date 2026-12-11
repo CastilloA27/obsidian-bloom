@@ -24,6 +24,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("/usr/libexec/obsidian-bloom/gtk-session")
     -- Run the installed DMS UI (/usr/share/quickshell/dms) instead of the copy embedded in the dms binary:
     -- the image patches the installed one (launcher section order). Same DMS version either way.
+    hl.exec_cmd("/usr/libexec/obsidian-bloom/login-intro")  -- login bloom; covers the screens until DMS is up
     hl.exec_cmd("/usr/libexec/obsidian-bloom/dms-launch")
     hl.exec_cmd("/usr/libexec/obsidian-bloom/ob-device-sounds")  -- USB connect/disconnect sound
 end)
@@ -233,6 +234,8 @@ hl.window_rule({
 })
 -- Terminals: translucent without blur behind them, so text in the window underneath stays readable (like Plasma)
 hl.window_rule({ name = "terminals-clear", match = { class = "^(org\\.kde\\.konsole|kitty)$" }, no_blur = true })
+-- Our full-screen overlays must appear instantly (the login cover, the frozen frame of the day/night swap)
+hl.layer_rule({ name = "ob-overlays", match = { namespace = "^ob:(intro|swap)$" }, no_anim = true })
 hl.layer_rule({ name = "dms-blur", match = { namespace = "^dms:.*" }, blur = true, ignore_alpha = 0.2 })
 
 ------------------------------------------------------------------

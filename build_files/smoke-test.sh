@@ -130,6 +130,9 @@ python3 -c 'import json;d=json.load(open("/etc/xdg/quickshell/dms-plugins/obDayN
 grep -q "id: obGlow" /usr/share/quickshell/dms/Modules/Lock/Widgets/LockAuthWidget.qml \
     && python3 -c 'import json;d=json.load(open("/etc/xdg/quickshell/dms-plugins/obNowPlaying/plugin.json"));assert d["type"]=="desktop"' \
     && pass "lock screen glow + Now Playing card" || fail "lock screen glow / Now Playing"
+bash -n /usr/libexec/obsidian-bloom/login-intro && grep -q 'dms:dankisland' /usr/share/obsidian-bloom/intro/shell.qml \
+    && grep -q login-intro /usr/share/obsidian-bloom/hypr/hyprland.lua && grep -q 'ob:(intro|swap)' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "login bloom" || fail "login bloom"
 bash -n /usr/libexec/obsidian-bloom/ob-sound && bash -n /usr/libexec/obsidian-bloom/ob-device-sounds \
     && [ -r /usr/share/sounds/freedesktop/stereo/screen-capture.oga ] && [ -r /usr/share/sounds/ocean/stereo/device-added.oga ] \
     && grep -q ob-device-sounds /usr/share/obsidian-bloom/hypr/hyprland.lua \
