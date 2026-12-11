@@ -27,6 +27,10 @@ HYPR_DIR=$(dirname "$USER_CFG")
 if [ ! -e "$USER_CFG" ]; then
     mkdir -p "$HYPR_DIR" && cp /usr/share/obsidian-bloom/hypr/user-template/hyprland.lua "$USER_CFG"
 fi
+# kitty includes this override file; create it so kitty never shows a "file not found" banner
+KITTY_USER="${XDG_CONFIG_HOME:-$HOME/.config}/kitty/obsidian-bloom.conf"
+[ -e "$KITTY_USER" ] || { mkdir -p "$(dirname "$KITTY_USER")" && echo "# Your kitty settings for the Obsidian Bloom session (loaded last, so they win)" > "$KITTY_USER"; }
+
 # DMS Settings writes these; empty ones keep the require lines working until it does
 mkdir -p "$HYPR_DIR/dms"
 for f in outputs layout input cursor windowrules binds-user; do

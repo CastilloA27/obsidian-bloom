@@ -77,6 +77,13 @@ cp -r /ctx/plugins/snap-assist "$SRC/snap-assist"
 make -C "$SRC/snap-assist" CXX=g++
 install -Dm755 "$SRC/snap-assist/snap-assist.so" /staging/usr/lib64/hyprland/plugins/snap-assist.so
 
+# Obsidian Bloom genie warp: unit-test the warp geometry, then build against these exact headers
+g++ -std=c++2b /ctx/plugins/genie/test-geometry.cpp $(pkg-config --cflags --libs hyprutils) -o /tmp/genie-geometry-test
+/tmp/genie-geometry-test
+cp -r /ctx/plugins/genie "$SRC/genie"
+make -C "$SRC/genie" CXX=g++
+install -Dm755 "$SRC/genie/genie.so" /staging/usr/lib64/hyprland/plugins/genie.so
+
 # Record what was built
 mkdir -p /staging/usr/share/obsidian-bloom
 cp /ctx/versions.env /staging/usr/share/obsidian-bloom/versions.env

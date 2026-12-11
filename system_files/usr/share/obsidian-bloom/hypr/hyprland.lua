@@ -61,7 +61,7 @@ hl.config({
 for _, b in ipairs({
     { icon = "\u{2715}", action = "hyprctl dispatch 'hl.dsp.window.close()'" },
     { icon = "\u{25A2}", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\" })'" },
-    { icon = "\u{2013}", action = "hyprctl dispatch 'hl.dsp.window.move({ workspace = \"special:minimized\", follow = false })'" },
+    { icon = "\u{2013}", action = "hyprctl eval 'OB.minimize()'" },
 }) do
     hl.plugin.hyprbars.add_button({ bg_color = "rgba(8A849433)", fg_color = "rgba(8A8494ff)", size = 16, icon = b.icon, action = b.action })
 end
@@ -72,6 +72,13 @@ end
 do
     local off = io.open((os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/obsidian-bloom/no-snap-assist")
     if off then off:close() else hl.plugin.load("/usr/lib64/hyprland/plugins/snap-assist.so") end
+end
+
+-- Genie minimize/restore (custom): the window bends and pours into the dock bulge.
+-- To turn it off: touch ~/.local/state/obsidian-bloom/no-genie and log in again.
+do
+    local off = io.open((os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/obsidian-bloom/no-genie")
+    if off then off:close() else hl.plugin.load("/usr/lib64/hyprland/plugins/genie.so") end
 end
 
 ------------------------------------------------------------------

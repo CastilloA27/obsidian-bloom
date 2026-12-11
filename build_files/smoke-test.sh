@@ -12,7 +12,7 @@ v=$(/usr/bin/Hyprland --version 2>&1 | head -1)
 [[ $v == *"${HYPRLAND_TAG#v}"* ]] && pass "Hyprland $v" || fail "Hyprland version: $v (want $HYPRLAND_TAG)"
 
 # 2. No missing shared libraries in anything we built
-for b in /usr/bin/Hyprland /usr/bin/hyprctl /usr/bin/hyprland-dialog /usr/lib64/hyprland/plugins/hyprbars.so /usr/lib64/hyprland/plugins/snap-assist.so \
+for b in /usr/bin/Hyprland /usr/bin/hyprctl /usr/bin/hyprland-dialog /usr/lib64/hyprland/plugins/hyprbars.so /usr/lib64/hyprland/plugins/snap-assist.so /usr/lib64/hyprland/plugins/genie.so \
          /usr/libexec/xdg-desktop-portal-hyprland /usr/bin/quickshell; do
     if [ ! -e "$b" ]; then fail "missing $b"; continue; fi
     missing=$(ldd "$b" 2>/dev/null | grep 'not found')
@@ -91,6 +91,13 @@ done
 command -v dsearch >/dev/null && pass "dsearch (launcher file search)" || fail "dsearch missing"
 command -v cava >/dev/null && pass "cava" || fail "cava missing"
 [ -f /usr/share/obsidian-bloom/kitty/kitty.conf ] && [ ! -e /etc/xdg/kitty/kitty.conf ] && pass "kitty config is session-only" || fail "kitty config location"
+# kitty config parses cleanly for a fresh user (the session creates both included files)
+KH=$(mktemp -d); mkdir -p "$KH/.local/state/obsidian-bloom" "$KH/.config/kitty"
+touch "$KH/.local/state/obsidian-bloom/kitty-theme.conf" "$KH/.config/kitty/obsidian-bloom.conf"
+KOUT=$(HOME="$KH" kitty +runpy 'from kitty.config import load_config; load_config("/usr/share/obsidian-bloom/kitty/kitty.conf")' 2>&1)
+[ -z "$KOUT" ] && pass "kitty config parses" || fail "kitty config errors: $KOUT"
+rm -rf "$KH"
+grep -q 'kitty/obsidian-bloom.conf' /usr/bin/obsidian-bloom-session && pass "session creates kitty override file" || fail "session does not create kitty override file"
 python3 -c "import json;d=json.load(open('/usr/share/obsidian-bloom/dms/settings.json'));ids=[w['id'] for w in d['controlCenterWidgets']];assert 'plugin_obStudyMode' in ids and d['powerMenuBootEntries']" 2>/dev/null \
     && pass "control center + power menu seeded" || fail "control center / power menu seed"
 ls /usr/share/wayland-sessions/ | grep -qx 'hyprland.desktop' && fail "bare Hyprland session still listed" || pass "only Obsidian Bloom + Plasma sessions"

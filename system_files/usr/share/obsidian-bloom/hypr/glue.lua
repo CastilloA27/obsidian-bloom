@@ -23,11 +23,30 @@ end
 ------------------------------------------------------------------
 local MIN_WS = "special:minimized"
 
-hl.on("window.minimize", function(w, minimized)
+-- Genie warp (plugins/genie): the window pours into the dock bulge, then is hidden.
+-- Skipped in Game Mode (animations off) or if the plugin isn't loaded; then it just hides.
+local function genie()
+    return hl.plugin.genie and read_state("gamemode", "off") ~= "on" and hl.plugin.genie or nil
+end
+
+local function hide(w)
+    pcall(function() hl.dispatch(hl.dsp.window.move({ workspace = MIN_WS, follow = false, window = w })) end)
+end
+
+-- One path for every minimize: app/dock requests (window.minimize) and the title-bar button
+function OB.minimize(w)
+    w = w or hl.get_active_window()
     if not w then return end
-    if minimized then
-        hl.dispatch(hl.dsp.window.move({ workspace = MIN_WS, follow = false, window = w }))
+    local g = genie()
+    if g and g.minimize(w) then
+        hl.timer(function() hide(w) end, { timeout = 330, type = "oneshot" })
+    else
+        hide(w)
     end
+end
+
+hl.on("window.minimize", function(w, minimized)
+    if w and minimized then OB.minimize(w) end
 end)
 
 -- Activating a minimized window (dock click, Alt-Tab, notification) brings it back
@@ -35,6 +54,8 @@ hl.on("window.active", function(w)
     if not w then return end
     local ws = w.workspace
     if ws and ws.special and ws.name == MIN_WS then
+        local g = genie()
+        if g then g.restore(w) end -- starts the reverse warp before the window reappears
         hl.dispatch(hl.dsp.window.move({ workspace = hl.get_active_workspace(), follow = true, window = w }))
     end
     -- Floating desktop: the clicked/focused window comes to the front
