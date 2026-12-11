@@ -126,6 +126,12 @@ grep -q "id: obNeck" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qm
     && pass "island liquid neck patched" || fail "island liquid neck patch missing"
 grep -q "border.color: obNeck.progress > 0.05" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
     && pass "island neck outline" || fail "island neck outline patch missing"
+# Login screen theme (Plasma Login Manager): wallpaper path + greeter-only config dir must exist
+GW=$(sed -n "s|^Image=file://||p" /usr/lib/plasmalogin/plasmalogin.conf.d/50-obsidian-bloom.conf 2>/dev/null)
+GX=/usr/share/obsidian-bloom/themes/greeter/xdg
+[ -n "$GW" ] && [ -f "$GW" ] && pass "login screen wallpaper" || fail "login screen wallpaper missing ($GW)"
+ok=1; for u in plasma-login plasma-login-kwin_wayland plasma-wallpaper; do grep -q "XDG_CONFIG_DIRS=$GX:/etc/xdg" /usr/lib/systemd/user/$u.service.d/50-obsidian-bloom.conf 2>/dev/null || ok=0; [ -f /usr/lib/systemd/user/$u.service ] || ok=0; done
+[ $ok = 1 ] && grep -q "^\[Colors:Window\]\[\$i\]" $GX/kdeglobals && [ -d /usr/share/icons/$(sed -n "s/^cursorTheme=//p" $GX/kcminputrc) ] && pass "login screen theme" || fail "login screen theme broken"
 python3 -c 'import json;d=json.load(open("/etc/xdg/quickshell/dms-plugins/obDayNight/plugin.json"));assert d["type"]=="daemon"' \
     && grep -q 'target: "obSwap"' /etc/xdg/quickshell/dms-plugins/obDayNight/Swap.qml \
     && bash -n /usr/libexec/obsidian-bloom/mode-swap && grep -q "mode-swap toggle" /usr/share/obsidian-bloom/hypr/glue.lua \
