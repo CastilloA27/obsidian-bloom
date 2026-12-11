@@ -126,6 +126,8 @@ python3 -c 'import json;d=json.load(open("/etc/xdg/quickshell/dms-plugins/obDayN
     && bash -n /usr/libexec/obsidian-bloom/mode-swap && grep -q "mode-swap toggle" /usr/share/obsidian-bloom/hypr/glue.lua \
     && grep -q "obsidian-bloom/mode-swap" /usr/share/quickshell/dms/Modules/ControlCenter/Widgets/DarkModeTile.qml \
     && pass "animated day/night swap" || fail "animated day/night swap"
+grep -q '^export XDG_CURRENT_DESKTOP="Hyprland:Obsidian"' /usr/bin/obsidian-bloom-session \
+    && pass "desktop name colon-separated (portals)" || fail "XDG_CURRENT_DESKTOP not normalised"
 # Defaults merge for existing users: adds new tiles/settings once, keeps the user's own values
 MH=$(mktemp -d); mkdir -p "$MH/.config/dms"
 echo '{"controlCenterWidgets":[{"id":"wifi"},{"id":"edit"}],"powerMenuBootEntries":[],"dankLauncherV2IncludeFilesInAll":false,"myKey":1}' > "$MH/.config/dms/settings.json"

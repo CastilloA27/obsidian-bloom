@@ -4,6 +4,12 @@
 USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
 SYS_CFG=/usr/share/obsidian-bloom/hypr/hyprland.lua
 
+# The display manager passes DesktopNames as "Hyprland;Obsidian", but XDG_CURRENT_DESKTOP must be
+# colon-separated. With the semicolon, xdg-desktop-portal can't read the desktop name, ignores
+# hyprland-portals.conf and falls back to GTK for everything: no screen sharing, GTK file picker.
+export XDG_CURRENT_DESKTOP="Hyprland:Obsidian"
+export XDG_SESSION_DESKTOP="Hyprland"
+
 # First login only: give DMS the Obsidian Bloom theme, fonts and an auto-hiding bottom dock.
 # Never touches an existing DMS config.
 DMS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/dms"
