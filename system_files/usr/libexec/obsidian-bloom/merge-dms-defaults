@@ -15,7 +15,7 @@ HOME = os.path.expanduser("~")
 DMS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "dms")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "obsidian-bloom")
 DEFAULTS = "/usr/share/obsidian-bloom/dms"
-VERSION = 3  # bump when adding a step below
+VERSION = 4  # bump when adding a step below
 
 
 def load(path):
@@ -63,7 +63,14 @@ def step3(settings, plugins, default_settings, default_plugins):
     settings["hyprlandResizeOnBorder"] = True
 
 
-STEPS = {2: step2, 3: step3}
+def step4(settings, plugins, default_settings, default_plugins):
+    # Island notifications open as a full card (sender + message + actions); DMS default shows only "App · Sender"
+    for bar in settings.get("barConfigs") or []:
+        if isinstance(bar, dict) and bar.get("island") and "islandNotificationExpand" not in bar:
+            bar["islandNotificationExpand"] = True
+
+
+STEPS = {2: step2, 3: step3, 4: step4}
 
 
 def main():
