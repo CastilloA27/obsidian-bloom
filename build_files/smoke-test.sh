@@ -137,6 +137,25 @@ grep -q "id: obNeck" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qm
     && pass "island liquid neck patched" || fail "island liquid neck patch missing"
 grep -q "border.color: obNeck.progress > 0.05" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
     && pass "island neck outline" || fail "island neck outline patch missing"
+# ob-mcp (Claude's MCP server): starts, answers initialize + tools/list, read tools return, gated tool
+# falls back to Deny without a desktop to ask, and none of the "never" capabilities exist
+MCP_OUT=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"disks","arguments":{}}}' \
+    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"restart_user_service","arguments":{"unit":"x.service"}}}' \
+    | HOME=$(mktemp -d) timeout 60 /usr/libexec/obsidian-bloom/ob-mcp 2>/dev/null)
+python3 -I -c '
+import json, sys
+r = {m["id"]: m for m in map(json.loads, sys.stdin.read().splitlines())}
+assert r[1]["result"]["serverInfo"]["name"] == "ob-mcp"
+names = {t["name"] for t in r[2]["result"]["tools"]}
+assert {"system_status", "screenshot", "flatpak"} <= names, names
+never = ("reboot", "poweroff", "shutdown", "switch", "rollback", "rebase", "sudo", "root", "shell", "exec", "partition", "mkfs", "karg", "mok", "firewall", "ssh", "keyring", "password")
+assert not [n for n in names if any(w in n for w in never)], names
+assert r[3]["result"]["isError"] is False
+assert r[4]["result"]["isError"] is True or "Denied" in r[4]["result"]["content"][0]["text"]
+' <<<"$MCP_OUT" && pass "ob-mcp server (protocol, tools, deny fallback, no never-tools)" || fail "ob-mcp server broken"
+just --justfile /usr/share/ublue-os/just/60-custom.just --list 2>/dev/null | grep -q 'ob-mcp' && pass "ujust ob-mcp recipe" || fail "ujust ob-mcp recipe missing"
 # Login screen theme (Plasma Login Manager): wallpaper path + greeter-only config dir must exist
 GW=$(sed -n "s|^Image=file://||p" /usr/lib/plasmalogin/plasmalogin.conf.d/50-obsidian-bloom.conf 2>/dev/null)
 GX=/usr/share/obsidian-bloom/themes/greeter/xdg
