@@ -124,6 +124,8 @@ nm -D --defined-only /usr/lib64/obsidian-bloom/qt-max-refresh.so 2>/dev/null | g
 grep -q "id: obNeck" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
     && grep -q "obNeckHovered" /usr/share/quickshell/dms/Modules/DIsland/IslandController.qml \
     && pass "island liquid neck patched" || fail "island liquid neck patch missing"
+grep -q "border.color: obNeck.progress > 0.05" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
+    && pass "island neck outline" || fail "island neck outline patch missing"
 python3 -c 'import json;d=json.load(open("/etc/xdg/quickshell/dms-plugins/obDayNight/plugin.json"));assert d["type"]=="daemon"' \
     && grep -q 'target: "obSwap"' /etc/xdg/quickshell/dms-plugins/obDayNight/Swap.qml \
     && bash -n /usr/libexec/obsidian-bloom/mode-swap && grep -q "mode-swap toggle" /usr/share/obsidian-bloom/hypr/glue.lua \

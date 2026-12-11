@@ -48,6 +48,10 @@ NECK = r'''
         readonly property real cardW: Math.max(pillW, 380)
         readonly property real cardH: Math.max(64, obNeckContent.implicitHeight + 24)
         readonly property real gap: 12
+        // Outline traced around pill + neck + card (mockup: one glowing liquid shape)
+        readonly property color edge: root.notificationAccentColor.a > 0 ? root.notificationAccentColor : Theme.primary  // (a color never !== "transparent")
+        readonly property real edgeOn: Math.max(0, Math.min(1, progress * 2))
+        readonly property real mouth: 2   // the fill reaches up under the pill's border: no seam at the joint
         // Stable (non-animated) card rect for the Wayland input mask.
         readonly property bool maskOn: shown
         readonly property real maskX: pillX + pillW / 2 - cardW / 2
@@ -88,12 +92,13 @@ NECK = r'''
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
             visible: obNeck.h > 1 && obNeck.bx1 > obNeck.bx0
-
-            ShapePath {
-                strokeWidth: -1
-                fillColor: root.effectiveSurfaceColor
-                startX: obNeck.bx0; startY: obNeck.pillBottom - 0.5
-                PathLine { x: obNeck.bx1; y: obNeck.pillBottom - 0.5 }
+            ShapePath {   // outline (open: no line across the pill's mouth)
+                fillColor: "transparent"
+                strokeWidth: 6
+                strokeColor: Theme.withAlpha(obNeck.edge, 0.22 * obNeck.edgeOn)
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                startX: obNeck.bx1; startY: obNeck.pillBottom - obNeck.mouth
                 PathQuad { x: obNeck.bx1 + obNeck.waist; y: obNeck.cy; controlX: obNeck.bx1 - obNeck.waist; controlY: obNeck.pillBottom + obNeck.g * 0.55 }
                 PathLine { x: obNeck.cx + obNeck.w - obNeck.rr; y: obNeck.cy }
                 PathArc { x: obNeck.cx + obNeck.w; y: obNeck.cy + obNeck.rr; radiusX: obNeck.rr; radiusY: obNeck.rr }
@@ -104,7 +109,44 @@ NECK = r'''
                 PathLine { x: obNeck.cx; y: obNeck.cy + obNeck.rr }
                 PathArc { x: obNeck.cx + obNeck.rr; y: obNeck.cy; radiusX: obNeck.rr; radiusY: obNeck.rr }
                 PathLine { x: obNeck.bx0 - obNeck.waist; y: obNeck.cy }
-                PathQuad { x: obNeck.bx0; y: obNeck.pillBottom - 0.5; controlX: obNeck.bx0 + obNeck.waist; controlY: obNeck.pillBottom + obNeck.g * 0.55 }
+                PathQuad { x: obNeck.bx0; y: obNeck.pillBottom - obNeck.mouth; controlX: obNeck.bx0 + obNeck.waist; controlY: obNeck.pillBottom + obNeck.g * 0.55 }
+            }
+
+            ShapePath {
+                strokeWidth: -1
+                fillColor: root.effectiveSurfaceColor
+                startX: obNeck.bx0; startY: obNeck.pillBottom - obNeck.mouth
+                PathLine { x: obNeck.bx1; y: obNeck.pillBottom - obNeck.mouth }
+                PathQuad { x: obNeck.bx1 + obNeck.waist; y: obNeck.cy; controlX: obNeck.bx1 - obNeck.waist; controlY: obNeck.pillBottom + obNeck.g * 0.55 }
+                PathLine { x: obNeck.cx + obNeck.w - obNeck.rr; y: obNeck.cy }
+                PathArc { x: obNeck.cx + obNeck.w; y: obNeck.cy + obNeck.rr; radiusX: obNeck.rr; radiusY: obNeck.rr }
+                PathLine { x: obNeck.cx + obNeck.w; y: obNeck.cy + obNeck.h - obNeck.rr }
+                PathArc { x: obNeck.cx + obNeck.w - obNeck.rr; y: obNeck.cy + obNeck.h; radiusX: obNeck.rr; radiusY: obNeck.rr }
+                PathLine { x: obNeck.cx + obNeck.rr; y: obNeck.cy + obNeck.h }
+                PathArc { x: obNeck.cx; y: obNeck.cy + obNeck.h - obNeck.rr; radiusX: obNeck.rr; radiusY: obNeck.rr }
+                PathLine { x: obNeck.cx; y: obNeck.cy + obNeck.rr }
+                PathArc { x: obNeck.cx + obNeck.rr; y: obNeck.cy; radiusX: obNeck.rr; radiusY: obNeck.rr }
+                PathLine { x: obNeck.bx0 - obNeck.waist; y: obNeck.cy }
+                PathQuad { x: obNeck.bx0; y: obNeck.pillBottom - obNeck.mouth; controlX: obNeck.bx0 + obNeck.waist; controlY: obNeck.pillBottom + obNeck.g * 0.55 }
+            }
+            ShapePath {   // outline (open: no line across the pill's mouth)
+                fillColor: "transparent"
+                strokeWidth: 1.5
+                strokeColor: Theme.withAlpha(obNeck.edge, 0.9 * obNeck.edgeOn)
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                startX: obNeck.bx1; startY: obNeck.pillBottom - obNeck.mouth
+                PathQuad { x: obNeck.bx1 + obNeck.waist; y: obNeck.cy; controlX: obNeck.bx1 - obNeck.waist; controlY: obNeck.pillBottom + obNeck.g * 0.55 }
+                PathLine { x: obNeck.cx + obNeck.w - obNeck.rr; y: obNeck.cy }
+                PathArc { x: obNeck.cx + obNeck.w; y: obNeck.cy + obNeck.rr; radiusX: obNeck.rr; radiusY: obNeck.rr }
+                PathLine { x: obNeck.cx + obNeck.w; y: obNeck.cy + obNeck.h - obNeck.rr }
+                PathArc { x: obNeck.cx + obNeck.w - obNeck.rr; y: obNeck.cy + obNeck.h; radiusX: obNeck.rr; radiusY: obNeck.rr }
+                PathLine { x: obNeck.cx + obNeck.rr; y: obNeck.cy + obNeck.h }
+                PathArc { x: obNeck.cx; y: obNeck.cy + obNeck.h - obNeck.rr; radiusX: obNeck.rr; radiusY: obNeck.rr }
+                PathLine { x: obNeck.cx; y: obNeck.cy + obNeck.rr }
+                PathArc { x: obNeck.cx + obNeck.rr; y: obNeck.cy; radiusX: obNeck.rr; radiusY: obNeck.rr }
+                PathLine { x: obNeck.bx0 - obNeck.waist; y: obNeck.cy }
+                PathQuad { x: obNeck.bx0; y: obNeck.pillBottom - obNeck.mouth; controlX: obNeck.bx0 + obNeck.waist; controlY: obNeck.pillBottom + obNeck.g * 0.55 }
             }
         }
 
@@ -235,5 +277,10 @@ patch("Modules/DIsland/DIslandSurface.qml", [
     ("import QtQuick\n", "import QtQuick\nimport QtQuick.Shapes\n"),
     ("".join(ENV_OLD), ENV_NEW),
     ("\n    function updateFittsPointerInside() {", NECK),
+    # While the neck is out, the pill wears the same outline, so pill + neck + card read as one shape
+    ('        border.width: root.notificationAccentColor !== "transparent" ? 1.5 :',
+     '        border.width: (obNeck.progress > 0.05 || root.notificationAccentColor.a > 0) ? 1.5 :'),
+    ('        border.color: root.notificationAccentColor !== "transparent" ? root.notificationAccentColor :',
+     '        border.color: obNeck.progress > 0.05 ? Theme.withAlpha(obNeck.edge, 0.9 * obNeck.edgeOn) : root.notificationAccentColor.a > 0 ? root.notificationAccentColor :'),
 ])
 print("island neck patch applied")
