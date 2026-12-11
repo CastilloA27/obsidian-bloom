@@ -124,6 +124,7 @@ grep -q "id: obNeck" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qm
 python3 -c 'import json;d=json.load(open("/etc/xdg/quickshell/dms-plugins/obDayNight/plugin.json"));assert d["type"]=="daemon"' \
     && grep -q 'target: "obSwap"' /etc/xdg/quickshell/dms-plugins/obDayNight/Swap.qml \
     && bash -n /usr/libexec/obsidian-bloom/mode-swap && grep -q "mode-swap toggle" /usr/share/obsidian-bloom/hypr/glue.lua \
+    && bash -n /usr/libexec/obsidian-bloom/mode-wallpaper && grep -q "mode-wallpaper" /usr/share/obsidian-bloom/hypr/glue.lua \
     && grep -q "obsidian-bloom/mode-swap" /usr/share/quickshell/dms/Modules/ControlCenter/Widgets/DarkModeTile.qml \
     && pass "animated day/night swap" || fail "animated day/night swap"
 grep -q '^export XDG_CURRENT_DESKTOP="Hyprland:Obsidian"' /usr/bin/obsidian-bloom-session \

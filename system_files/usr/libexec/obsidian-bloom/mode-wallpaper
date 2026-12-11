@@ -1,0 +1,12 @@
+#!/bin/bash
+# mode-wallpaper day|night: if the current wallpaper is one half of a tagged pair
+# (name-day.ext / name-night.ext, bundled or in ~/Pictures/Wallpapers), switch to the other half.
+# Untagged wallpapers are left alone. Called by OB.set_mode, under the day/night swap's frozen frame.
+set -u
+mode=${1:-night}; [[ $mode == day ]] || mode=night
+other=$([[ $mode == day ]] && echo night || echo day)
+cur=$(dms ipc call wallpaper get 2>/dev/null) || exit 0
+[[ $cur == *"-$other."* ]] || exit 0
+new=${cur/-$other./-$mode.}
+[[ -f $new ]] && dms ipc call wallpaper set "$new" >/dev/null 2>&1
+exit 0

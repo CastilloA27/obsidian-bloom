@@ -196,6 +196,7 @@ function OB.set_mode(mode)
     hl.exec_cmd("dms ipc call theme " .. (dark and "dark" or "light"))
     hl.exec_cmd("gsettings set org.gnome.desktop.interface color-scheme " .. (dark and "prefer-dark" or "default"))
     hl.exec_cmd("/usr/libexec/obsidian-bloom/apply-mode " .. mode)
+    hl.exec_cmd("/usr/libexec/obsidian-bloom/mode-wallpaper " .. mode)  -- day/night wallpaper pair
 end
 function OB.toggle_mode()
     -- Animated: the obDayNight DMS plugin freezes the screens, calls OB.set_mode underneath, then reveals
