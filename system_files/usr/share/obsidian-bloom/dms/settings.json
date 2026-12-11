@@ -1,174 +1,175 @@
 {
-    "currentThemeName": "custom",
-    "customThemeFile": "/usr/share/obsidian-bloom/themes/dms/theme.json",
-    "fontFamily": "Inter",
-    "monoFontFamily": "JetBrains Mono",
-    "dockConfigs": [
-        {
-            "id": "dock",
-            "name": "Dock",
-            "enabled": true,
-            "position": 1,
-            "autoHide": true,
-            "taskbarAlign": "center",
-            "restoreSpecialWorkspaceOnClick": true,
-            "indicatorStyle": "circle"
-        }
-    ],
-    "desktopWidgetInstances": [
-        {
-            "id": "dw_obicons",
-            "widgetType": "obDesktopIcons",
-            "name": "Desktop Icons",
-            "enabled": true,
-            "config": {
-                "displayPreferences": [
-                    "DP-2"
-                ],
-                "syncPositionAcrossScreens": true
-            }
-        }
-    ],
-    "frameEnabled": true,
-    "frameMode": "connected",
-    "frameThickness": 10,
-    "frameRounding": 23,
-    "frameLauncherEmergeSide": "bottom",
-    "frameLauncherArcExtender": true,
-    "acLockTimeout": 600,
-    "acMonitorTimeout": 900,
-    "acPostLockMonitorTimeout": 60,
-    "acSuspendTimeout": 0,
-    "lockBeforeSuspend": true,
-    "controlCenterWidgets": [
-        {
-            "id": "user",
-            "enabled": true,
-            "w": 5,
-            "h": 1
-        },
-        {
-            "id": "settings",
-            "enabled": true,
-            "w": 1,
-            "h": 1,
-            "small": true
-        },
-        {
-            "id": "lock",
-            "enabled": true,
-            "w": 1,
-            "h": 1,
-            "small": true
-        },
-        {
-            "id": "power",
-            "enabled": true,
-            "w": 1,
-            "h": 1,
-            "small": true
-        },
-        {
-            "id": "volumeSlider",
-            "enabled": true,
-            "w": 4,
-            "h": 1,
-            "small": true
-        },
-        {
-            "id": "wifi",
-            "enabled": true,
-            "w": 4,
-            "h": 1
-        },
-        {
-            "id": "bluetooth",
-            "enabled": true,
-            "w": 4,
-            "h": 1
-        },
-        {
-            "id": "audioOutput",
-            "enabled": true,
-            "w": 4,
-            "h": 1
-        },
-        {
-            "id": "audioInput",
-            "enabled": true,
-            "w": 4,
-            "h": 1
-        },
-        {
-            "id": "plugin_obGameMode",
-            "enabled": true,
-            "w": 2,
-            "h": 1
-        },
-        {
-            "id": "plugin_obStudyMode",
-            "enabled": true,
-            "w": 2,
-            "h": 1
-        },
-        {
-            "id": "doNotDisturb",
-            "enabled": true,
-            "w": 2,
-            "h": 1
-        },
-        {
-            "id": "idleInhibitor",
-            "enabled": true,
-            "w": 2,
-            "h": 1
-        },
-        {
-            "id": "darkMode",
-            "enabled": true,
-            "w": 2,
-            "h": 1
-        },
-        {
-            "id": "plugin_obBootWindows",
-            "enabled": true,
-            "w": 2,
-            "h": 1
-        },
-        {
-            "id": "diskUsage",
-            "enabled": true,
-            "w": 4,
-            "h": 1,
-            "instanceId": "ob_disk_root",
-            "mountPath": "/",
-            "showMountPath": true
-        },
-        {
-            "id": "runningApps",
-            "enabled": true,
-            "w": 7,
-            "h": 1,
-            "small": true
-        },
-        {
-            "id": "edit",
-            "enabled": true,
-            "w": 1,
-            "h": 1,
-            "small": true
-        }
-    ],
-    "powerMenuBootEntries": [
-        {
-            "id": "0002",
-            "label": "Windows Boot Manager"
-        }
-    ],
-    "dankLauncherV2IncludeFilesInAll": true,
-    "dankLauncherV2IncludeFoldersInAll": true,
-    "launcherPluginOrder": [
-        "obQuickActions",
-        "obGamesShelf"
-    ]
+  "currentThemeName": "custom",
+  "customThemeFile": "/usr/share/obsidian-bloom/themes/dms/theme.json",
+  "fontFamily": "Inter",
+  "monoFontFamily": "JetBrains Mono",
+  "dockConfigs": [
+    {
+      "id": "dock",
+      "name": "Dock",
+      "enabled": true,
+      "position": 1,
+      "autoHide": true,
+      "taskbarAlign": "center",
+      "restoreSpecialWorkspaceOnClick": true,
+      "indicatorStyle": "circle"
+    }
+  ],
+  "desktopWidgetInstances": [
+    {
+      "id": "dw_obicons",
+      "widgetType": "obDesktopIcons",
+      "name": "Desktop Icons",
+      "enabled": true,
+      "config": {
+        "displayPreferences": [
+          "DP-2"
+        ],
+        "syncPositionAcrossScreens": true
+      }
+    }
+  ],
+  "frameEnabled": true,
+  "frameMode": "connected",
+  "frameThickness": 10,
+  "frameRounding": 23,
+  "frameLauncherEmergeSide": "bottom",
+  "frameLauncherArcExtender": true,
+  "acLockTimeout": 600,
+  "acMonitorTimeout": 900,
+  "acPostLockMonitorTimeout": 60,
+  "acSuspendTimeout": 0,
+  "lockBeforeSuspend": true,
+  "controlCenterWidgets": [
+    {
+      "id": "user",
+      "enabled": true,
+      "w": 5,
+      "h": 1
+    },
+    {
+      "id": "settings",
+      "enabled": true,
+      "w": 1,
+      "h": 1,
+      "small": true
+    },
+    {
+      "id": "lock",
+      "enabled": true,
+      "w": 1,
+      "h": 1,
+      "small": true
+    },
+    {
+      "id": "power",
+      "enabled": true,
+      "w": 1,
+      "h": 1,
+      "small": true
+    },
+    {
+      "id": "volumeSlider",
+      "enabled": true,
+      "w": 4,
+      "h": 1,
+      "small": true
+    },
+    {
+      "id": "wifi",
+      "enabled": true,
+      "w": 4,
+      "h": 1
+    },
+    {
+      "id": "bluetooth",
+      "enabled": true,
+      "w": 4,
+      "h": 1
+    },
+    {
+      "id": "audioOutput",
+      "enabled": true,
+      "w": 4,
+      "h": 1
+    },
+    {
+      "id": "audioInput",
+      "enabled": true,
+      "w": 4,
+      "h": 1
+    },
+    {
+      "id": "plugin_obGameMode",
+      "enabled": true,
+      "w": 2,
+      "h": 1
+    },
+    {
+      "id": "plugin_obStudyMode",
+      "enabled": true,
+      "w": 2,
+      "h": 1
+    },
+    {
+      "id": "doNotDisturb",
+      "enabled": true,
+      "w": 2,
+      "h": 1
+    },
+    {
+      "id": "idleInhibitor",
+      "enabled": true,
+      "w": 2,
+      "h": 1
+    },
+    {
+      "id": "darkMode",
+      "enabled": true,
+      "w": 2,
+      "h": 1
+    },
+    {
+      "id": "plugin_obBootWindows",
+      "enabled": true,
+      "w": 2,
+      "h": 1
+    },
+    {
+      "id": "diskUsage",
+      "enabled": true,
+      "w": 4,
+      "h": 1,
+      "instanceId": "ob_disk_root",
+      "mountPath": "/",
+      "showMountPath": true
+    },
+    {
+      "id": "runningApps",
+      "enabled": true,
+      "w": 7,
+      "h": 1,
+      "small": true
+    },
+    {
+      "id": "edit",
+      "enabled": true,
+      "w": 1,
+      "h": 1,
+      "small": true
+    }
+  ],
+  "powerMenuBootEntries": [
+    {
+      "id": "0002",
+      "label": "Windows Boot Manager"
+    }
+  ],
+  "dankLauncherV2IncludeFilesInAll": true,
+  "dankLauncherV2IncludeFoldersInAll": true,
+  "launcherPluginOrder": [
+    "obQuickActions",
+    "obGamesShelf"
+  ],
+  "hyprlandResizeOnBorder": true
 }

@@ -119,7 +119,8 @@ ids = [w["id"] for w in s["controlCenterWidgets"]]
 assert "plugin_obGameMode" in ids and ids[-1] == "edit" and s["myKey"] == 1, ids
 assert s["dankLauncherV2IncludeFilesInAll"] is True and s["powerMenuBootEntries"]
 assert p["obDesktopIcons"]["enabled"] is False and p["obGamesShelf"]["noTrigger"] is True
-assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "2"
+assert s["hyprlandResizeOnBorder"] is True
+assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "3"
 PY
 rm -rf "$MH"
 # kitty config parses cleanly for a fresh user (the session creates both included files)
