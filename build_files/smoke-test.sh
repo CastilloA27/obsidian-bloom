@@ -61,6 +61,7 @@ FONTS=$(fc-list : family)   # captured first: grep -q on a pipe trips pipefail v
 grep -qi 'Outfit' <<<"$FONTS" && pass "Outfit font" || fail "Outfit font missing"
 grep -qi 'Inter' <<<"$FONTS" && pass "Inter font" || fail "Inter font missing"
 [ -d /usr/share/icons/Bibata-Modern-Classic ] && pass "Bibata cursor" || fail "Bibata cursor missing"
+[ -f /usr/share/icons/Papirus-Dark/index.theme ] && pass "Papirus-Dark icons" || fail "Papirus-Dark missing (qt6ct + tokens use it)"
 for a in kitty fish dolphin; do command -v $a >/dev/null && pass "$a" || fail "$a missing"; done
 
 # 9. Games shelf plugin: manifest parses, helper runs and returns a JSON list

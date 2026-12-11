@@ -57,7 +57,7 @@ python3 /ctx/dms-patches/lock-glow.py /usr/share/quickshell/dms
 dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
     kitty fish \
     rsms-inter-fonts rsms-inter-vf-fonts jetbrains-mono-fonts-all \
-    papirus-icon-theme kvantum qt6ct \
+    papirus-icon-theme papirus-icon-theme-dark kvantum qt6ct \
     wl-clipboard grim slurp playerctl brightnessctl \
     cava \
     cups-pk-helper   # lets DMS add/manage printers without root
