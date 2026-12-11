@@ -62,6 +62,8 @@ grep -qi 'Outfit' <<<"$FONTS" && pass "Outfit font" || fail "Outfit font missing
 grep -qi 'Inter' <<<"$FONTS" && pass "Inter font" || fail "Inter font missing"
 [ -d /usr/share/icons/Bibata-Modern-Classic ] && pass "Bibata cursor" || fail "Bibata cursor missing"
 [ -f /usr/share/icons/Papirus-Dark/index.theme ] && pass "Papirus-Dark icons" || fail "Papirus-Dark missing (qt6ct + tokens use it)"
+for m in night day; do grep -q "^accent = rgba(A020F0" /usr/share/obsidian-bloom/themes/$m/hyprtoolkit.conf 2>/dev/null && pass "hyprtoolkit theme ($m)" || fail "hyprtoolkit theme ($m) missing"; done
+grep -q "allow_token_by_default = true" /usr/share/obsidian-bloom/hypr/xdph.conf 2>/dev/null && grep -q "hypr/xdph.conf" /usr/libexec/obsidian-bloom/apply-mode && pass "xdph defaults linked" || fail "xdph.conf missing or not linked"
 for a in kitty fish dolphin; do command -v $a >/dev/null && pass "$a" || fail "$a missing"; done
 
 # 9. Games shelf plugin: manifest parses, helper runs and returns a JSON list

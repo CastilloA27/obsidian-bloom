@@ -5,6 +5,7 @@
 #   replay toggle   Alt+Shift+F10  turn the replay buffer off/on (remembered across logins)
 #   replay record   Alt+F9         start/stop a normal recording (~/Videos/Recordings)
 #   replay stop|start               pause/resume the buffer (Study Mode); start respects the user's off switch
+#   replay after                    ExecStopPost: picker cancelled on first start -> buffer off, no re-prompt loop
 # The first start asks once which screen to capture (portal picker); the choice is remembered.
 APP=com.dec05eba.gpu_screen_recorder
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom"
@@ -26,6 +27,9 @@ run)
     [ -e "$STATE/replay-off" ] && { echo "replay turned off by the user"; exit 0; }
     [ -e "$STATE/studymode" ] && [ "$(cat "$STATE/studymode")" = on ] && { echo "Study Mode is on"; exit 0; }
     mkdir -p "$CLIPS" "$RECS" "$STATE"; rm -f "$STATE/recording"
+    # First start: the portal asks which screen to capture. Say why before the dialog appears.
+    [ -s "$STATE/gsr-replay-token" ] || ICON=media-record note "Instant Replay: pick a screen (asked once)" \
+        "Choose the Acer (DP-2), keep \"Remember this choice\" ticked, then Share. Cancel turns instant replay off."
     # 60 fps, H.264 at a constant 40 Mbit/s (plays everywhere, ~300 MB of RAM for 60 s),
     # desktop audio and the microphone as two tracks
     exec flatpak run --command=gpu-screen-recorder "$APP" \
@@ -33,6 +37,12 @@ run)
         -f 60 -r 60 -replay-storage ram -c mp4 -k h264 -bm cbr -q 40000 \
         -a default_output -a default_input -cursor yes -v no \
         -o "$CLIPS" -ro "$RECS" ;;
+after)  # ExecStopPost: the recorder failed before a screen was ever chosen (picker cancelled):
+        # turn the buffer off instead of letting Restart= bring the picker back again and again
+    if [ "${EXIT_CODE:-}" = exited ] && [ "${EXIT_STATUS:-0}" != 0 ] && [ ! -s "$STATE/gsr-replay-token" ]; then
+        mkdir -p "$STATE"; touch "$STATE/replay-off"
+        ICON=media-playback-stop note "Instant replay is off" "No screen was chosen. Alt+Shift+F10 turns it on and asks again."
+    fi; exit 0 ;;
 stop)   # used by toggle and Study Mode; flatpak keeps the recorder in its own scope, so make sure it ends
     systemctl --user stop obsidian-bloom-replay.service
     pid=$(replay_pid); [ -n "$pid" ] && kill -INT "$pid"; rm -f "$STATE/recording"; exit 0 ;;
@@ -68,5 +78,5 @@ record)
             -portal-session-token-filepath "$STATE/gsr-record-token" -f 60 -c mp4 -k h264 \
             -a default_output -a default_input -v no -o "$RECS/Recording_$(date +%F_%H-%M-%S).mp4" >/dev/null 2>&1 &
     fi ;;
-*) echo "usage: replay run|save|toggle|record|stop|start"; exit 2 ;;
+*) echo "usage: replay run|save|toggle|record|stop|start|after"; exit 2 ;;
 esac

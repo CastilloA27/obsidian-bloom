@@ -1,5 +1,5 @@
 #!/bin/bash
-# apply-mode night|day : point kitty, GTK and Qt at the generated theme for this mode.
+# apply-mode night|day : point kitty, GTK, Qt and hyprtoolkit at the generated theme for this mode.
 # Only manages files it created (symlinks into /usr/share/obsidian-bloom); never overwrites a user's own file.
 set -u
 mode=${1:-night}; [[ $mode == day ]] || mode=night
@@ -28,6 +28,9 @@ for g in gtk-3.0 gtk-4.0; do
     fi
 done
 link "$T/qt6ct-colors.conf" "$CFG/qt6ct/colors/obsidian-bloom.conf"
+# hyprtoolkit (screen-share picker, Hyprland dialogs) reads only ~/.config/hypr/hyprtoolkit.conf
+link "$T/hyprtoolkit.conf" "$CFG/hypr/hyprtoolkit.conf"
+link /usr/share/obsidian-bloom/hypr/xdph.conf "$CFG/hypr/xdph.conf"   # screen-share defaults (not per mode)
 # qt6ct (Dolphin and other Qt apps in this session): created once if missing, never overwritten
 if [[ ! -e $CFG/qt6ct/qt6ct.conf ]]; then
     cat > "$CFG/qt6ct/qt6ct.conf" <<EOF

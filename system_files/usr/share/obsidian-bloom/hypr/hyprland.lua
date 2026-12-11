@@ -233,6 +233,8 @@ hl.window_rule({
     no_focus = true,
 })
 -- Terminals: translucent without blur behind them, so text in the window underneath stays readable (like Plasma)
+-- Screen-share picker (xdph): open on the Acer, centred, focused (it otherwise lands wherever the cursor was at login)
+hl.window_rule({ name = "share-picker", match = { class = "^hyprland-share-picker$" }, monitor = "DP-2", center = true })
 hl.window_rule({ name = "terminals-clear", match = { class = "^(org\\.kde\\.konsole|kitty)$" }, no_blur = true })
 -- Our full-screen overlays must appear instantly (the login cover, the frozen frame of the day/night swap)
 hl.layer_rule({ name = "ob-overlays", match = { namespace = "^ob:(intro|swap)$" }, no_anim = true })
