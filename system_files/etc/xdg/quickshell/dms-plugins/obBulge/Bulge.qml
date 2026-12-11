@@ -52,15 +52,16 @@ PluginComponent {
                 height: win.implicitHeight - 2
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
-                opacity: bump.opacity
+                // Breathing is a GPU opacity animation: the gradient is painted once, never per frame
+                // (per-frame Canvas repaints kept DMS's UI thread busy and made its own animations stutter).
                 property real breathe: 0.55
+                opacity: bump.opacity * breathe
                 SequentialAnimation on breathe {
                     loops: Animation.Infinite
                     running: !win.dockShown
                     NumberAnimation { to: 0.9; duration: root.tIdle / 2; easing.type: Easing.InOutSine }
                     NumberAnimation { to: 0.55; duration: root.tIdle / 2; easing.type: Easing.InOutSine }
                 }
-                onBreatheChanged: requestPaint()
                 onPaint: {
                     const ctx = getContext("2d");
                     ctx.reset();
@@ -69,8 +70,8 @@ PluginComponent {
                     ctx.scale(1, ry / rx);
                     const g = ctx.createRadialGradient(0, 0, 4, 0, 0, rx);
                     const a = Theme.primary;
-                    g.addColorStop(0, Qt.rgba(a.r, a.g, a.b, 0.55 * breathe));
-                    g.addColorStop(0.45, Qt.rgba(a.r, a.g, a.b, 0.2 * breathe));
+                    g.addColorStop(0, Qt.rgba(a.r, a.g, a.b, 0.6));
+                    g.addColorStop(0.45, Qt.rgba(a.r, a.g, a.b, 0.22));
                     g.addColorStop(1, Qt.rgba(a.r, a.g, a.b, 0));
                     ctx.fillStyle = g;
                     ctx.fillRect(-rx, -rx, 2 * rx, rx);

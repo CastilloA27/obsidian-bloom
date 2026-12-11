@@ -36,6 +36,17 @@ assert s.count(old) == 1, "DMS launcher changed: update the Obsidian Bloom secti
 open(p, "w").write(s.replace(old, new))
 PY
 
+# DMS process popout (bar CPU/RAM widget): the All/User/System/Online chips could be squeezed by the search
+# field and wrap into a clipped column. Give them a minimum width of one row.
+python3 - <<'PY'
+p = "/usr/share/quickshell/dms/Modules/ProcessList/ProcessListPopout.qml"
+s = open(p).read()
+old = """                        id: processFilterGroup
+                        Layout.preferredWidth: singleRowWidth"""
+assert s.count(old) == 1, "DMS process popout changed: update the Obsidian Bloom chips patch"
+open(p, "w").write(s.replace(old, old + "\n                        Layout.minimumWidth: singleRowWidth"))
+PY
+
 ### Apps, fonts, icons (Fedora repos)
 dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
     kitty fish \
