@@ -1,0 +1,13 @@
+#!/bin/bash
+# Start DMS (installed, patched UI) animating at the fastest monitor's refresh rate.
+# qt-max-refresh.so makes Qt use that rate instead of the primary screen's (see plugins/qt-max-refresh).
+# Off switch: touch ~/.local/state/obsidian-bloom/no-qt-max-refresh
+SHIM=/usr/lib64/obsidian-bloom/qt-max-refresh.so
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom"
+rate=$(hyprctl monitors -j 2>/dev/null | python3 -c 'import sys,json
+try: print(round(max(m["refreshRate"] for m in json.load(sys.stdin))))
+except Exception: pass' 2>/dev/null)
+if [ -f "$SHIM" ] && [ -n "$rate" ] && [ ! -e "$STATE/no-qt-max-refresh" ]; then
+    exec env LD_PRELOAD="$SHIM" OB_QT_REFRESH_RATE="$rate" dms run -c /usr/share/quickshell/dms
+fi
+exec dms run -c /usr/share/quickshell/dms

@@ -104,8 +104,13 @@ assert s["dankLauncherV2IncludeFilesInAll"] and s["launcherPluginOrder"][:2] == 
 PY
 grep -q 'Obsidian Bloom: our sections above Applications' /usr/share/quickshell/dms/Modals/DLauncherV2/Controller.qml \
     && pass "launcher section order patch" || fail "launcher section order patch missing"
-grep -q 'dms run -c /usr/share/quickshell/dms' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+grep -q '/usr/libexec/obsidian-bloom/dms-launch' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && [ "$(grep -c 'dms run -c /usr/share/quickshell/dms' /usr/libexec/obsidian-bloom/dms-launch)" = 2 ] \
     && pass "session runs the installed (patched) DMS UI" || fail "session runs the embedded DMS UI (patches ignored)"
+# 240 Hz shim: overrides QScreen::refreshRate and cleans LD_PRELOAD so launched apps don't inherit it
+nm -D --defined-only /usr/lib64/obsidian-bloom/qt-max-refresh.so 2>/dev/null | grep -q ' _ZNK7QScreen11refreshRateEv$' \
+    && strings /usr/lib64/obsidian-bloom/qt-max-refresh.so | grep -q '^LD_PRELOAD$' \
+    && pass "qt-max-refresh shim" || fail "qt-max-refresh shim missing or wrong symbol"
 # Defaults merge for existing users: adds new tiles/settings once, keeps the user's own values
 MH=$(mktemp -d); mkdir -p "$MH/.config/dms"
 echo '{"controlCenterWidgets":[{"id":"wifi"},{"id":"edit"}],"powerMenuBootEntries":[],"dankLauncherV2IncludeFilesInAll":false,"myKey":1}' > "$MH/.config/dms/settings.json"

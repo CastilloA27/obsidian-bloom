@@ -86,6 +86,11 @@ cp -r /ctx/plugins/genie "$SRC/genie"
 make -C "$SRC/genie" CXX=g++
 install -Dm755 "$SRC/genie/genie.so" /staging/usr/lib64/hyprland/plugins/genie.so
 
+# DMS at the fastest monitor's refresh rate: Qt steps animations by the primary screen's rate
+# (a 60 Hz side monitor made every DMS animation 60 Hz on the 240 Hz main screen). Preloaded into DMS only.
+gcc -O2 -shared -fPIC -o /tmp/qt-max-refresh.so /ctx/plugins/qt-max-refresh/qt-max-refresh.c -ldl
+install -Dm755 /tmp/qt-max-refresh.so /staging/usr/lib64/obsidian-bloom/qt-max-refresh.so
+
 # Record what was built
 mkdir -p /staging/usr/share/obsidian-bloom
 cp /ctx/versions.env /staging/usr/share/obsidian-bloom/versions.env
