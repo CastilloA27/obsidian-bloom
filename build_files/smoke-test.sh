@@ -137,6 +137,8 @@ grep -q "id: obNeck" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qm
     && pass "island liquid neck patched" || fail "island liquid neck patch missing"
 grep -q "border.color: obNeck.progress > 0.05" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
     && pass "island neck outline" || fail "island neck outline patch missing"
+grep -q "obRise.interval = 40 + Math.min(index, 12) \* 25" /usr/share/quickshell/dms/Modules/SurfaceWidgets/ApplicationItem.qml \
+    && pass "dock icons rise in a stagger" || fail "dock stagger patch missing"
 # ob-mcp (Claude's MCP server): starts, answers initialize + tools/list, read tools return, gated tool
 # falls back to Deny without a desktop to ask, and none of the "never" capabilities exist
 MCP_OUT=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \

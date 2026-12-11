@@ -53,6 +53,8 @@ python3 /ctx/dms-patches/island-neck.py /usr/share/quickshell/dms
 # Dark Mode tile -> animated whole-desktop day/night swap (mode-swap)
 python3 /ctx/dms-patches/darkmode-tile.py /usr/share/quickshell/dms
 python3 /ctx/dms-patches/lock-glow.py /usr/share/quickshell/dms
+# Dock reveal: icons rise one after another (SPEC #3 motion table, ~25 ms stagger)
+python3 /ctx/dms-patches/dock-stagger.py /usr/share/quickshell/dms
 
 ### Apps, fonts, icons (Fedora repos)
 dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
