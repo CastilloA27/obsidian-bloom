@@ -368,5 +368,7 @@
     }
   ],
   "lockScreenFontFamily": "Outfit",
-  "lockDateFormat": "dddd, MMMM d"
+  "lockDateFormat": "dddd, MMMM d",
+  "soundVolumeChanged": false,
+  "soundLogin": true
 }

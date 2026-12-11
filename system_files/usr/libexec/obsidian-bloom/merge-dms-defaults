@@ -16,7 +16,7 @@ DMS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".con
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "obsidian-bloom")
 DEFAULTS = "/usr/share/obsidian-bloom/dms"
 DMS_STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "dms")
-VERSION = 6  # bump when adding a step below
+VERSION = 7  # bump when adding a step below
 
 
 def load(path):
@@ -100,7 +100,13 @@ def step6(settings, plugins, default_settings, default_plugins):
     plugins.setdefault("obNowPlaying", {"enabled": True})
 
 
-STEPS = {2: step2, 3: step3, 4: step4, 5: step5, 6: step6}
+def step7(settings, plugins, default_settings, default_plugins):
+    # Spec UI sounds: login chime on, volume tick off (only if the user never chose)
+    settings.setdefault("soundLogin", True)
+    settings.setdefault("soundVolumeChanged", False)
+
+
+STEPS = {2: step2, 3: step3, 4: step4, 5: step5, 6: step6, 7: step7}
 
 
 def main():

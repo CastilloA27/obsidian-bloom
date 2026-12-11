@@ -25,6 +25,7 @@ hl.on("hyprland.start", function()
     -- Run the installed DMS UI (/usr/share/quickshell/dms) instead of the copy embedded in the dms binary:
     -- the image patches the installed one (launcher section order). Same DMS version either way.
     hl.exec_cmd("/usr/libexec/obsidian-bloom/dms-launch")
+    hl.exec_cmd("/usr/libexec/obsidian-bloom/ob-device-sounds")  -- USB connect/disconnect sound
 end)
 
 hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")
@@ -250,9 +251,9 @@ hl.bind(mod .. " + L",      hl.dsp.exec_cmd("dms ipc call lock lock"))
 hl.bind(mod .. " + X",      hl.dsp.exec_cmd("dms ipc call powermenu toggle"))
 hl.bind("ALT + F4",         hl.dsp.window.close())
 -- Screenshots (Windows-style); saved to ~/Pictures/Screenshots and copied to the clipboard by DMS
-hl.bind("Print",              hl.dsp.exec_cmd("dms screenshot full"))
-hl.bind("SUPER + SHIFT + S",  hl.dsp.exec_cmd("dms screenshot region"))
-hl.bind("ALT + Print",        hl.dsp.exec_cmd("dms screenshot window"))
+hl.bind("Print",              hl.dsp.exec_cmd("sh -c 'dms screenshot full && /usr/libexec/obsidian-bloom/ob-sound screenshot'"))
+hl.bind("SUPER + SHIFT + S",  hl.dsp.exec_cmd("sh -c 'dms screenshot region && /usr/libexec/obsidian-bloom/ob-sound screenshot'"))
+hl.bind("ALT + Print",        hl.dsp.exec_cmd("sh -c 'dms screenshot window && /usr/libexec/obsidian-bloom/ob-sound screenshot'"))
 -- Instant replay / recording (GPU Screen Recorder; Windows Game Bar-style keys)
 hl.bind("ALT + F10",          hl.dsp.exec_cmd("/usr/libexec/obsidian-bloom/replay save"))
 hl.bind("ALT + SHIFT + F10",  hl.dsp.exec_cmd("/usr/libexec/obsidian-bloom/replay toggle"))

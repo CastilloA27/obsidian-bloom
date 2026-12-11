@@ -130,6 +130,10 @@ python3 -c 'import json;d=json.load(open("/etc/xdg/quickshell/dms-plugins/obDayN
 grep -q "id: obGlow" /usr/share/quickshell/dms/Modules/Lock/Widgets/LockAuthWidget.qml \
     && python3 -c 'import json;d=json.load(open("/etc/xdg/quickshell/dms-plugins/obNowPlaying/plugin.json"));assert d["type"]=="desktop"' \
     && pass "lock screen glow + Now Playing card" || fail "lock screen glow / Now Playing"
+bash -n /usr/libexec/obsidian-bloom/ob-sound && bash -n /usr/libexec/obsidian-bloom/ob-device-sounds \
+    && [ -r /usr/share/sounds/freedesktop/stereo/screen-capture.oga ] && [ -r /usr/share/sounds/ocean/stereo/device-added.oga ] \
+    && grep -q ob-device-sounds /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "UI sounds" || fail "UI sounds"
 grep -q '^export XDG_CURRENT_DESKTOP="Hyprland:Obsidian"' /usr/bin/obsidian-bloom-session \
     && pass "desktop name colon-separated (portals)" || fail "XDG_CURRENT_DESKTOP not normalised"
 # Defaults merge for existing users: adds new tiles/settings once, keeps the user's own values
@@ -152,7 +156,8 @@ assert p["obNowPlaying"]["enabled"] is True
 assert any(w["widgetType"] == "obNowPlaying" for w in s["lockScreenWidgetInstances"]) and s["lockDateFormat"]
 ss = json.load(open(h + "/.local/state/dms/session.json"))["desktopWidgetInstancePositions"]
 assert "lock_nowplaying" in ss and "lock_clock" in ss and "dw_x" in ss, ss
-assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "6"
+assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "7"
+assert s["soundLogin"] is True and s["soundVolumeChanged"] is False
 PY
 rm -rf "$MH"
 # kitty config parses cleanly for a fresh user (the session creates both included files)

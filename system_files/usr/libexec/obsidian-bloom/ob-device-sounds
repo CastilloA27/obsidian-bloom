@@ -1,0 +1,11 @@
+#!/bin/bash
+# Plays the connect / disconnect sound for USB devices (spec: device connect/disconnect on).
+# One sound per plug event: hubs and composite devices emit several, so events within 1.5 s collapse.
+last=0
+udevadm monitor --udev --subsystem-match=usb/usb_device 2>/dev/null | while read -r _ _ action _; do
+    case "$action" in add|remove) ;; *) continue ;; esac
+    now=$(date +%s%N); (( (now - last) < 1500000000 )) && continue
+    last=$now
+    [[ $action == add ]] && ev=device-added || ev=device-removed
+    /usr/libexec/obsidian-bloom/ob-sound "$ev" &
+done
