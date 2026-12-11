@@ -192,6 +192,8 @@ hl.animation({ leaf = "workspaces",  enabled = false })  -- single desktop
 
 -- Desktop glue: minimize/restore, raise, Game Mode, day/night, wallpaper (glue.lua)
 local OB = dofile("/usr/share/obsidian-bloom/hypr/glue.lua")
+-- Apps reopen where they were closed (position, size, monitor, maximized)
+dofile("/usr/share/obsidian-bloom/hypr/positions.lua")
 
 ------------------------------------------------------------------
 -- Windows: everything floats; games are left alone
@@ -222,6 +224,8 @@ hl.window_rule({
     match = { class = "^$", title = "^$", xwayland = true, float = true, fullscreen = false, pin = false },
     no_focus = true,
 })
+-- Terminals: translucent without blur behind them, so text in the window underneath stays readable (like Plasma)
+hl.window_rule({ name = "terminals-clear", match = { class = "^(org\\.kde\\.konsole|kitty)$" }, no_blur = true })
 hl.layer_rule({ name = "dms-blur", match = { namespace = "^dms:.*" }, blur = true, ignore_alpha = 0.2 })
 
 ------------------------------------------------------------------
@@ -231,6 +235,8 @@ local mod = "SUPER"
 hl.bind(mod .. " + Return", hl.dsp.exec_cmd("kitty"))
 hl.bind(mod .. " + E",      hl.dsp.exec_cmd("dolphin"))
 hl.bind(mod .. " + space",  hl.dsp.exec_cmd("dms ipc call spotlight toggle"))
+-- Tapping the Windows key alone opens the app launcher (release bind: Super+key combos don't trigger it)
+hl.bind("SUPER + SUPER_L",  hl.dsp.exec_cmd("dms ipc call spotlight toggle"), { release = true })
 hl.bind(mod .. " + A",      hl.dsp.exec_cmd("dms ipc call control-center toggle"))
 hl.bind(mod .. " + TAB",    hl.dsp.exec_cmd("dms ipc call hypr toggleOverview"))
 hl.bind(mod .. " + V",      hl.dsp.exec_cmd("dms ipc call clipboard toggle"))

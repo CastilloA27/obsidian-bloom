@@ -245,14 +245,33 @@ hl.bind("SUPER + left",  function() snap_half("left") end)
 hl.bind("SUPER + right", function() snap_half("right") end)
 
 -- Alt+Tab / Alt+Shift+Tab: next/previous window, raised to the front (Hyprland has no switcher UI yet)
-hl.bind("ALT + TAB", function()
-    hl.dispatch(hl.dsp.window.cycle_next({ next = true }))
+-- Alt+Tab / Alt+Shift+Tab, Windows-style: most recently used window first, across all monitors
+-- (each monitor is its own workspace, so Hyprland's per-workspace cycle found nothing to switch to).
+-- Pressing Tab again within a moment keeps walking back through the same snapshot, like holding Alt.
+local switcher = { list = nil, idx = 0, gen = 0 }
+local function switch_window(step)
+    if not switcher.list then
+        local wins = {}
+        for _, x in ipairs(hl.get_windows() or {}) do
+            local ws = x.workspace
+            local usable = ws and (not ws.special or ws.name == MIN_WS)
+            if x.mapped and usable and x.class ~= "" then table.insert(wins, x) end
+        end
+        table.sort(wins, function(a, b) return (a.focus_history_id or 99) < (b.focus_history_id or 99) end)
+        switcher.list, switcher.idx = wins, 0
+    end
+    local n = #switcher.list
+    if n < 2 then switcher.list = nil; return end
+    switcher.idx = (switcher.idx + step) % n
+    local w = switcher.list[switcher.idx + 1]
+    hl.dispatch(hl.dsp.focus({ window = w }))  -- a minimized window comes back via window.active
     hl.dispatch(hl.dsp.window.bring_to_top())
-end)
-hl.bind("ALT + SHIFT + TAB", function()
-    hl.dispatch(hl.dsp.window.cycle_next({ next = false }))
-    hl.dispatch(hl.dsp.window.bring_to_top())
-end)
+    switcher.gen = switcher.gen + 1
+    local gen = switcher.gen
+    hl.timer(function() if switcher.gen == gen then switcher.list = nil end end, { timeout = 900, type = "oneshot" })
+end
+hl.bind("ALT + TAB", function() switch_window(1) end)
+hl.bind("ALT + SHIFT + TAB", function() switch_window(-1) end)
 
 hl.bind("SUPER + down", function()
     local w = hl.get_active_window()

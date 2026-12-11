@@ -44,7 +44,7 @@ namespace {
         CBox                      pendingBox;
         PHLMONITORREF             pendingMonitor;
         std::chrono::steady_clock::time_point pendingSince;
-        CHyprSignalListener       mouseMove, renderStage, dragEnded;
+        CHyprSignalListener       dragMotion, renderStage, dragEnded;
     };
     SState g;
 
@@ -70,12 +70,12 @@ namespace {
         const auto b      = mon->logicalBox();
         auto       other  = [&](double x, double y) {
             const auto m = State::monitorState()->query().vec(Vector2D{x, y}).run();
-            return m && m != mon;
+            return m && m != mon && m->logicalBox().containsPoint(Vector2D{x, y});
         };
-        if (p.x <= b.x + EDGE && other(b.x - 2, p.y)) return true;
-        if (p.x >= b.x + b.w - EDGE && other(b.x + b.w + 2, p.y)) return true;
-        if (p.y <= b.y + EDGE && other(p.x, b.y - 2)) return true;
-        if (p.y >= b.y + b.h - EDGE && other(p.x, b.y + b.h + 2)) return true;
+        if (p.x <= b.x + EDGE_SHARED && other(b.x - 2, p.y)) return true;
+        if (p.x >= b.x + b.w - EDGE_SHARED && other(b.x + b.w + 2, p.y)) return true;
+        if (p.y <= b.y + EDGE_SHARED && other(p.x, b.y - 2)) return true;
+        if (p.y >= b.y + b.h - EDGE_SHARED && other(p.x, b.y + b.h + 2)) return true;
         return false;
     }
 
@@ -87,7 +87,9 @@ namespace {
         return target && target->window();
     }
 
-    void onMouseMove(const Vector2D&) {
+    // Driven by the drag controller's own motion signal: it only fires while a drag is live. (The generic
+    // mouse-move event also fires once right after a drag ends, which used to clear the zone before release.)
+    void onDragMotion() {
         if (!draggingWindow()) {
             g.pendingZone = eZone::NONE;
             setZone(eZone::NONE, {}, nullptr);
@@ -103,7 +105,17 @@ namespace {
             setZone(eZone::NONE, {}, nullptr);
             return;
         }
-        const auto zone = zoneFor(pos, mon->logicalBox());
+        // Wider arming band on edges another monitor continues past (left/right of the middle screen)
+        const auto mb    = mon->logicalBox();
+        auto       other = [&](double x, double y) {
+            const auto m = State::monitorState()->query().vec(Vector2D{x, y}).run();
+            return m && m != mon && m->logicalBox().containsPoint(Vector2D{x, y});
+        };
+        const SEdges edges{.l = other(mb.x - 2, pos.y) ? EDGE_SHARED : EDGE, .r = other(mb.x + mb.w + 2, pos.y) ? EDGE_SHARED : EDGE,
+                           .t = other(pos.x, mb.y - 2) ? EDGE_SHARED : EDGE, .b = other(pos.x, mb.y + mb.h + 2) ? EDGE_SHARED : EDGE};
+        const auto zone = zoneFor(pos, mb, edges);
+        if (zone != g.zone && zone != g.pendingZone)
+            LOG(Log::DEBUG, "[snap-assist] cursor {:.0f},{:.0f} on {} -> zone {}", pos.x, pos.y, mon->m_name, (int)zone);
         const auto box  = boxFor(zone, mon->logicalBoxMinusReserved());
         if (zone != eZone::NONE && touchesSharedEdge(pos, mon)) {
             if (g.pendingZone != zone) {
@@ -134,6 +146,7 @@ namespace {
         const auto win  = g.window.lock();
         g.pendingZone = eZone::NONE;
         setZone(eZone::NONE, {}, nullptr);
+        LOG(Log::DEBUG, "[snap-assist] drag ended, zone {}", (int)zone);
         if (zone == eZone::NONE || !win)
             return;
         const auto sel = std::format("\"address:0x{:x}\"", reinterpret_cast<uintptr_t>(win.get()));
@@ -149,7 +162,7 @@ namespace {
     }
 
     void onRenderStage(const Event::SRenderStageEvent& e) {
-        if (e.stage == RENDER_POST_WINDOWS && g.pendingZone != eZone::NONE && e.monitor == g.pendingMonitor.lock()) {
+        if (e.stage == RENDER_LAST_MOMENT && g.pendingZone != eZone::NONE && e.monitor == g.pendingMonitor.lock()) {
             const auto held = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - g.pendingSince).count();
             if (held >= DWELL_MS && draggingWindow()) {
                 setZone(g.pendingZone, g.pendingBox, e.monitor);
@@ -157,7 +170,7 @@ namespace {
             } else
                 damage(g.pendingBox);
         }
-        if (e.stage != RENDER_POST_WINDOWS || g.zone == eZone::NONE || !e.context || e.monitor != g.monitor.lock())
+        if (e.stage != RENDER_LAST_MOMENT || g.zone == eZone::NONE || !e.context || e.monitor != g.monitor.lock())
             return;
         const auto mon = e.monitor;
         const auto ms  = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - g.shownAt).count();
@@ -165,9 +178,9 @@ namespace {
         auto       col = ZONE_COLOR;
         col.a *= a;
         CBox local = g.box.copy().translate(-mon->m_position).scale(mon->m_scale).round();
-        g_pHyprRenderer->draw(e.context->get(),
-                              CRectPassElement::SRectData{.box = local, .color = col, .round = (int)(ROUNDING * mon->m_scale), .roundingPower = 2.4F, .blur = true},
-                              local);
+        // Same way Hyprland adds its own last-moment rects: queue into this frame's pass
+        e.context->get().m_pass.add(makeUnique<CRectPassElement>(
+            CRectPassElement::SRectData{.box = local, .color = col, .round = (int)(ROUNDING * mon->m_scale), .roundingPower = 2.4F, .blur = true}));
         if (a < 1.0)
             damage(g.box); // keep animating the fade-in
     }
@@ -183,7 +196,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         HyprlandAPI::addNotification(PHANDLE, "[snap-assist] Version mismatch: rebuild against the running Hyprland", CHyprColor{1.0, 0.2, 0.2, 1.0}, 5000);
         throw std::runtime_error("[snap-assist] version mismatch");
     }
-    g.mouseMove   = Event::bus()->m_events.input.mouse.move.listen([](Vector2D p, Event::SCallbackInfo&) { onMouseMove(p); });
+    g.dragMotion  = g_layoutManager->dragController()->m_events.motion.listen([] { onDragMotion(); });
     g.renderStage = Event::bus()->m_events.render.stage.listen([](const Event::SRenderStageEvent& e) { onRenderStage(e); });
     g.dragEnded   = g_layoutManager->dragController()->m_events.ended.listen([] { onDragEnded(); });
     return {"snap-assist", "Edge/corner/top snapping with a live preview zone (Obsidian Bloom)", "Obsidian Bloom", "0.1"};

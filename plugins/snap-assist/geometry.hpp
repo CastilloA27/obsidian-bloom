@@ -10,6 +10,7 @@ namespace SnapGeometry {
 
     // Spec: 12 px between snapped windows, 16 px from the frame; preview fades in over ~120 ms.
     constexpr double EDGE        = 6.0;   // px from the screen edge that arms a snap
+    constexpr double EDGE_SHARED = 16.0;  // edges that continue onto another monitor: the cursor slides past fast
     constexpr double CORNER      = 140.0; // px along an edge that counts as a corner
     constexpr double FRAME_GAP   = 16.0;
     constexpr double WINDOW_GAP  = 12.0;
@@ -17,9 +18,11 @@ namespace SnapGeometry {
     enum class eZone { NONE, LEFT, RIGHT, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT, MAXIMIZE };
 
 
-    inline eZone zoneFor(const Vector2D& p, const CBox& mon) {
-        const bool left = p.x <= mon.x + EDGE, right = p.x >= mon.x + mon.w - EDGE;
-        const bool top = p.y <= mon.y + EDGE, bottom = p.y >= mon.y + mon.h - EDGE;
+    struct SEdges { double l = EDGE, r = EDGE, t = EDGE, b = EDGE; };
+
+    inline eZone zoneFor(const Vector2D& p, const CBox& mon, const SEdges& e = {}) {
+        const bool left = p.x <= mon.x + e.l, right = p.x >= mon.x + mon.w - e.r;
+        const bool top = p.y <= mon.y + e.t, bottom = p.y >= mon.y + mon.h - e.b;
         const bool nearTop = p.y <= mon.y + CORNER, nearBottom = p.y >= mon.y + mon.h - CORNER;
         const bool nearLeft = p.x <= mon.x + CORNER, nearRight = p.x >= mon.x + mon.w - CORNER;
         if ((left && nearTop) || (top && nearLeft)) return eZone::TOP_LEFT;

@@ -44,6 +44,39 @@ PluginComponent {
                 return ConnectedModeState.surfaceDescriptorsOfKind(win.modelData.name, "dock").some(d => d && d.phase && d.phase !== "hidden");
             }
 
+            // Glow behind the bump: an ellipse that fades out fully inside this surface (no hard edge),
+            // drawn outside the bump so the swell never stretches it past the top of the surface.
+            Canvas {
+                id: glow
+                width: win.implicitWidth
+                height: win.implicitHeight - 2
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                opacity: bump.opacity
+                property real breathe: 0.55
+                SequentialAnimation on breathe {
+                    loops: Animation.Infinite
+                    running: !win.dockShown
+                    NumberAnimation { to: 0.9; duration: root.tIdle / 2; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 0.55; duration: root.tIdle / 2; easing.type: Easing.InOutSine }
+                }
+                onBreatheChanged: requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    const rx = width / 2, ry = height;
+                    ctx.translate(rx, height);
+                    ctx.scale(1, ry / rx);
+                    const g = ctx.createRadialGradient(0, 0, 4, 0, 0, rx);
+                    const a = Theme.primary;
+                    g.addColorStop(0, Qt.rgba(a.r, a.g, a.b, 0.55 * breathe));
+                    g.addColorStop(0.45, Qt.rgba(a.r, a.g, a.b, 0.2 * breathe));
+                    g.addColorStop(1, Qt.rgba(a.r, a.g, a.b, 0));
+                    ctx.fillStyle = g;
+                    ctx.fillRect(-rx, -rx, 2 * rx, rx);
+                }
+            }
+
             Item {
                 id: bump
                 width: 168
@@ -62,33 +95,6 @@ PluginComponent {
                 }
                 Behavior on opacity {
                     NumberAnimation { duration: win.dockShown ? root.tIn : root.tOut; easing.type: win.dockShown ? Easing.InQuad : Easing.OutCubic }
-                }
-
-                // Glow under the shape
-                Canvas {
-                    id: glow
-                    anchors.fill: parent
-                    anchors.margins: -14
-                    property real breathe: 0.55
-                    SequentialAnimation on breathe {
-                        loops: Animation.Infinite
-                        running: !win.dockShown
-                        NumberAnimation { to: 0.9; duration: root.tIdle / 2; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 0.55; duration: root.tIdle / 2; easing.type: Easing.InOutSine }
-                    }
-                    onBreatheChanged: requestPaint()
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.reset();
-                        const cx = width / 2, by = height;
-                        const g = ctx.createRadialGradient(cx, by, 4, cx, by, width / 2);
-                        const a = Theme.primary;
-                        g.addColorStop(0, Qt.rgba(a.r, a.g, a.b, 0.55 * breathe));
-                        g.addColorStop(0.5, Qt.rgba(a.r, a.g, a.b, 0.18 * breathe));
-                        g.addColorStop(1, Qt.rgba(a.r, a.g, a.b, 0));
-                        ctx.fillStyle = g;
-                        ctx.fillRect(0, 0, width, height);
-                    }
                 }
 
                 // The bump itself, in the frame's own surface color, with a thin lit rim

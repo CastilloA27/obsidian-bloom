@@ -85,6 +85,15 @@ DesktopPluginComponent {
         Quickshell.execDetached(["mkdir", "--", pendingRename]);
     }
 
+    function newTextFile() {
+        let name = "New Text File.txt", n = 2;
+        const names = [];
+        for (let i = 0; i < files.count; i++) names.push(files.get(i, "fileName"));
+        while (names.includes(name)) name = "New Text File " + (n++) + ".txt";
+        pendingRename = root.desktopDir + "/" + name;
+        Quickshell.execDetached(["touch", "--", pendingRename]);
+    }
+
     FolderListModel {
         id: files
         folder: "file://" + root.desktopDir
@@ -288,7 +297,13 @@ DesktopPluginComponent {
         property bool showApps: false
         readonly property var items: path === "" ? [
             { text: "New Folder", act: () => root.newFolder() },
-            { text: "Open Desktop in Dolphin", act: () => Quickshell.execDetached(["dolphin", root.desktopDir]) }
+            { text: "New Text File", act: () => root.newTextFile() },
+            { text: "Open Terminal Here", act: () => Quickshell.execDetached(["kitty", "--directory", root.desktopDir]) },
+            { text: "Open Desktop in Dolphin", act: () => Quickshell.execDetached(["dolphin", root.desktopDir]) },
+            { text: "Change Wallpaper…", act: () => Quickshell.execDetached(["dms", "ipc", "call", "settings", "focusOrToggleWith", "personalization"]) },
+            { text: "Display Settings…", act: () => Quickshell.execDetached(["dms", "ipc", "call", "settings", "focusOrToggleWith", "displays"]) },
+            { text: "Switch Day / Night", act: () => Quickshell.execDetached(["hyprctl", "eval", "OB.toggle_mode()"]) },
+            { text: "Settings…", act: () => Quickshell.execDetached(["dms", "ipc", "call", "settings", "focusOrToggle"]) }
         ] : (showApps ? apps.map(a => ({ text: a.name, act: () => Quickshell.execDetached(["gtk-launch", a.id].concat(root.selectedPaths())) }))
                           .concat(apps.length ? [] : [{ text: "No other apps", act: () => {} }])
           : [
