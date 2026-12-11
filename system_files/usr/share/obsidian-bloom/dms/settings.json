@@ -29,7 +29,7 @@
       }
     }
   ],
-  "frameEnabled": true,
+  "frameEnabled": false,
   "frameMode": "connected",
   "frameThickness": 10,
   "frameRounding": 23,

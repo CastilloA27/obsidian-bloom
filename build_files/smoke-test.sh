@@ -84,6 +84,11 @@ DI=/etc/xdg/quickshell/dms-plugins/obDesktopIcons
 python3 -c "import json;d=json.load(open('$DI/plugin.json'));assert d['type']=='desktop'" 2>/dev/null && [ -f $DI/DesktopIcons.qml ] && pass "desktop icons plugin" || fail "desktop icons plugin broken"
 BG=/etc/xdg/quickshell/dms-plugins/obBulge
 python3 -c "import json;d=json.load(open('$BG/plugin.json'));assert d['type']=='daemon'" 2>/dev/null && [ -f $BG/Bulge.qml ] && pass "bulge plugin" || fail "bulge plugin broken"
+# DMS drops island bars at load whenever its frame is on (they're exclusive there): the default must be frame off,
+# and the bulge must not depend on the frame
+python3 -c "import json;d=json.load(open('/usr/share/obsidian-bloom/dms/settings.json'));assert d['frameEnabled'] is False and any(b.get('island') for b in d['barConfigs'])" 2>/dev/null \
+    && ! grep -q "visible: SettingsData.frameEnabled" $BG/Bulge.qml \
+    && pass "island default survives load; bulge without frame" || fail "island default vs frame (DMS clears islands when the frame is on)"
 for f in settings plugin_settings session; do python3 -c "import json;json.load(open('/usr/share/obsidian-bloom/dms/$f.json'))" 2>/dev/null && pass "dms seed $f.json" || fail "dms seed $f.json invalid"; done
 out=$(HOME=/tmp/gs-home /usr/libexec/obsidian-bloom/list-games 2>&1) && [ "$out" = "[]" ] && pass "list-games helper" || fail "list-games: $out"
 
