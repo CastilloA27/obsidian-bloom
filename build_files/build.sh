@@ -1,6 +1,7 @@
 #!/bin/bash
 # Stage 2: runtime packages, DMS shell, apps, fonts, themes, session files.
-# Never touches the kernel, kmods, bootloader or Secure Boot keys.
+# Never touches the kernel, kmods, bootloader or Secure Boot keys. Only exception: with OB_PLYMOUTH=1 the
+# initramfs is rebuilt for the boot splash (same dracut args, same module set, checked).
 set -euxo pipefail
 source /ctx/versions.env
 
@@ -82,6 +83,26 @@ chmod 755 /usr/bin/obsidian-bloom-session
 # Hide the plain Hyprland sessions: they start stock tiling Hyprland with no shell
 rm -f /usr/share/wayland-sessions/hyprland.desktop /usr/share/wayland-sessions/hyprland-uwsm.desktop
 ldconfig
+
+### Boot splash (spec #7): Obsidian Bloom Plymouth theme, behind OB_PLYMOUTH (versions.env).
+# The theme files always ship (harmless); switching to it needs the initramfs rebuilt, because the
+# boot splash runs from there. Rebuilt with the exact arguments Bazzite recorded in its own initramfs,
+# so the module set is unchanged (smoke test compares it with stock).
+if [ "${OB_PLYMOUTH:-0}" = 1 ]; then
+    KVER=$(ls /usr/lib/modules); IMG=/usr/lib/modules/$KVER/initramfs.img
+    lsinitrd "$IMG" | grep -oE '[^ ]+\.ko(\.[a-z]+)?$' | sort > /tmp/ob-stock-modules.txt
+    PARAMS=$(lsinitrd -f usr/lib/dracut/build-parameter.txt "$IMG")
+    [ -n "$PARAMS" ] || { echo "no dracut build parameters recorded in the stock initramfs"; exit 1; }
+    plymouth-set-default-theme obsidian-bloom
+    mkdir -p /var/roothome                  # /root -> var/roothome: dracut copies it
+    eval dracut $PARAMS --force "$IMG.ob"
+    rmdir /var/roothome 2>/dev/null || true
+    lsinitrd "$IMG.ob" | grep -oE '[^ ]+\.ko(\.[a-z]+)?$' | sort > /tmp/ob-new-modules.txt
+    diff -q /tmp/ob-stock-modules.txt /tmp/ob-new-modules.txt || { echo "initramfs module set changed: refusing"; exit 1; }
+    lsinitrd -f etc/plymouth/plymouthd.conf "$IMG.ob" | grep '^Theme=obsidian-bloom' >/dev/null || { echo "splash not in initramfs"; exit 1; }  # no -q: pipefail + SIGPIPE
+    mv -f "$IMG.ob" "$IMG"; chmod 0600 "$IMG"
+    mkdir -p /usr/share/obsidian-bloom && cp /tmp/ob-stock-modules.txt /usr/share/obsidian-bloom/initramfs-stock-modules.txt
+fi
 
 # Runtime-only dirs must be empty in the image (bootc lint)
 rm -rf /run/dnf /var/lib/dnf/repos   # dnf metadata/countme leftovers also trip the lint

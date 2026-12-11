@@ -55,6 +55,17 @@ DFV=$(desktop-file-validate /usr/share/wayland-sessions/obsidian-bloom.desktop 2
 # 7. Kernel untouched: exactly one kernel, signed by the base image
 k=$(ls /usr/lib/modules | wc -l)
 [ "$k" -eq 1 ] && pass "single kernel: $(ls /usr/lib/modules)" || fail "expected 1 kernel, found $k"
+# Boot splash: theme always ships; only with OB_PLYMOUTH=1 is it active and in the (rebuilt) initramfs
+PT=/usr/share/plymouth/themes/obsidian-bloom
+[ -f $PT/obsidian-bloom.plymouth ] && [ "$(ls $PT/throbber-*.png | wc -l)" -ge 48 ] && pass "boot splash theme files" || fail "boot splash theme files missing"
+if [ "${OB_PLYMOUTH:-0}" = 1 ]; then
+    KI=/usr/lib/modules/$(ls /usr/lib/modules)/initramfs.img
+    [ "$(plymouth-set-default-theme)" = obsidian-bloom ] && lsinitrd "$KI" | grep -oE '[^ ]+\.ko(\.[a-z]+)?$' | sort | cmp -s - /usr/share/obsidian-bloom/initramfs-stock-modules.txt \
+        && lsinitrd -f etc/plymouth/plymouthd.conf "$KI" | grep '^Theme=obsidian-bloom' >/dev/null \
+        && pass "boot splash active, initramfs modules identical to stock" || fail "boot splash/initramfs check failed"
+else
+    [ "$(plymouth-set-default-theme)" = bgrt ] && pass "boot splash off (stock bgrt)" || fail "plymouth theme changed while OB_PLYMOUTH=0"
+fi
 
 # 8. Fonts, cursor, apps
 FONTS=$(fc-list : family)   # captured first: grep -q on a pipe trips pipefail via SIGPIPE
