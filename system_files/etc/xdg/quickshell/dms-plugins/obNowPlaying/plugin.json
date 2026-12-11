@@ -1,0 +1,12 @@
+{
+    "id": "obNowPlaying",
+    "name": "Now Playing",
+    "description": "Obsidian Bloom: glass media card (art, title, artist, controls, progress) for the desktop and lock screen",
+    "version": "0.1.0",
+    "author": "Obsidian Bloom",
+    "type": "desktop",
+    "capabilities": ["desktop-widget"],
+    "component": "./NowPlaying.qml",
+    "icon": "music_note",
+    "permissions": []
+}

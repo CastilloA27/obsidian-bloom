@@ -15,7 +15,8 @@ HOME = os.path.expanduser("~")
 DMS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "dms")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "obsidian-bloom")
 DEFAULTS = "/usr/share/obsidian-bloom/dms"
-VERSION = 5  # bump when adding a step below
+DMS_STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "dms")
+VERSION = 6  # bump when adding a step below
 
 
 def load(path):
@@ -80,7 +81,26 @@ def step5(settings, plugins, default_settings, default_plugins):
     plugins.setdefault("obDayNight", {"enabled": True})
 
 
-STEPS = {2: step2, 3: step3, 4: step4, 5: step5}
+def step6(settings, plugins, default_settings, default_plugins):
+    # Lock screen like the mockup: thin centered clock, weekday date, glowing password pill, Now Playing card
+    # bottom left. Only when the user never arranged their own lock widgets.
+    if "lockScreenWidgetInstances" not in settings and "lockScreenWidgetInstances" in default_settings:
+        settings["lockScreenWidgetInstances"] = default_settings["lockScreenWidgetInstances"]
+        for k in ("lockScreenFontFamily", "lockDateFormat"):
+            if k in default_settings:
+                settings.setdefault(k, default_settings[k])
+        sp = os.path.join(DMS_STATE, "session.json")
+        session, shipped = load(sp), load(os.path.join(DEFAULTS, "session.json")) or {}
+        if session is not None:
+            pos = session.setdefault("desktopWidgetInstancePositions", {})
+            for k, v in (shipped.get("desktopWidgetInstancePositions") or {}).items():
+                if k.startswith("lock_"):
+                    pos.setdefault(k, v)
+            save(sp, session)
+    plugins.setdefault("obNowPlaying", {"enabled": True})
+
+
+STEPS = {2: step2, 3: step3, 4: step4, 5: step5, 6: step6}
 
 
 def main():

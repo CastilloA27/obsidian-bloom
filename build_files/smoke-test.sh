@@ -127,12 +127,16 @@ python3 -c 'import json;d=json.load(open("/etc/xdg/quickshell/dms-plugins/obDayN
     && bash -n /usr/libexec/obsidian-bloom/mode-wallpaper && grep -q "mode-wallpaper" /usr/share/obsidian-bloom/hypr/glue.lua \
     && grep -q "obsidian-bloom/mode-swap" /usr/share/quickshell/dms/Modules/ControlCenter/Widgets/DarkModeTile.qml \
     && pass "animated day/night swap" || fail "animated day/night swap"
+grep -q "id: obGlow" /usr/share/quickshell/dms/Modules/Lock/Widgets/LockAuthWidget.qml \
+    && python3 -c 'import json;d=json.load(open("/etc/xdg/quickshell/dms-plugins/obNowPlaying/plugin.json"));assert d["type"]=="desktop"' \
+    && pass "lock screen glow + Now Playing card" || fail "lock screen glow / Now Playing"
 grep -q '^export XDG_CURRENT_DESKTOP="Hyprland:Obsidian"' /usr/bin/obsidian-bloom-session \
     && pass "desktop name colon-separated (portals)" || fail "XDG_CURRENT_DESKTOP not normalised"
 # Defaults merge for existing users: adds new tiles/settings once, keeps the user's own values
 MH=$(mktemp -d); mkdir -p "$MH/.config/dms"
 echo '{"controlCenterWidgets":[{"id":"wifi"},{"id":"edit"}],"powerMenuBootEntries":[],"dankLauncherV2IncludeFilesInAll":false,"myKey":1}' > "$MH/.config/dms/settings.json"
 echo '{"obDesktopIcons":{"enabled":false}}' > "$MH/.config/dms/plugin_settings.json"
+mkdir -p "$MH/.local/state/dms"; echo '{"desktopWidgetInstancePositions":{"dw_x":{"_synced":{"x":0.1}}}}' > "$MH/.local/state/dms/session.json"
 HOME="$MH" XDG_CONFIG_HOME= XDG_STATE_HOME= /usr/libexec/obsidian-bloom/merge-dms-defaults
 python3 - "$MH" <<'PY' && pass "dms defaults merge" || fail "dms defaults merge"
 import json, sys
@@ -144,7 +148,11 @@ assert s["dankLauncherV2IncludeFilesInAll"] is True and s["powerMenuBootEntries"
 assert p["obDesktopIcons"]["enabled"] is False and p["obGamesShelf"]["noTrigger"] is True
 assert s["hyprlandResizeOnBorder"] is True
 assert p["obDayNight"]["enabled"] is True
-assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "5"
+assert p["obNowPlaying"]["enabled"] is True
+assert any(w["widgetType"] == "obNowPlaying" for w in s["lockScreenWidgetInstances"]) and s["lockDateFormat"]
+ss = json.load(open(h + "/.local/state/dms/session.json"))["desktopWidgetInstancePositions"]
+assert "lock_nowplaying" in ss and "lock_clock" in ss and "dw_x" in ss, ss
+assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "6"
 PY
 rm -rf "$MH"
 # kitty config parses cleanly for a fresh user (the session creates both included files)

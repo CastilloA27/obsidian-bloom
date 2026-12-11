@@ -1,28 +1,31 @@
 {
-    "obGamesShelf": {
-        "enabled": true,
-        "noTrigger": true
-    },
-    "obDesktopIcons": {
-        "enabled": true
-    },
-    "obBulge": {
-        "enabled": true
-    },
-    "obGameMode": {
-        "enabled": true
-    },
-    "obStudyMode": {
-        "enabled": true
-    },
-    "obBootWindows": {
-        "enabled": true
-    },
-    "obQuickActions": {
-        "enabled": true,
-        "noTrigger": true
-    },
-    "obDayNight": {
-        "enabled": true
-    }
+  "obGamesShelf": {
+    "enabled": true,
+    "noTrigger": true
+  },
+  "obDesktopIcons": {
+    "enabled": true
+  },
+  "obBulge": {
+    "enabled": true
+  },
+  "obGameMode": {
+    "enabled": true
+  },
+  "obStudyMode": {
+    "enabled": true
+  },
+  "obBootWindows": {
+    "enabled": true
+  },
+  "obQuickActions": {
+    "enabled": true,
+    "noTrigger": true
+  },
+  "obDayNight": {
+    "enabled": true
+  },
+  "obNowPlaying": {
+    "enabled": true
+  }
 }
