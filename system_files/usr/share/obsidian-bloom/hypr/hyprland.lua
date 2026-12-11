@@ -16,7 +16,9 @@ hl.monitor({ output = "",         mode = "preferred",     position = "auto",   s
 hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd --all")
     hl.exec_cmd("systemctl --user start hyprland-session.target")
-    hl.exec_cmd("dms run")
+    -- Run the installed DMS UI (/usr/share/quickshell/dms) instead of the copy embedded in the dms binary:
+    -- the image patches the installed one (launcher section order). Same DMS version either way.
+    hl.exec_cmd("dms run -c /usr/share/quickshell/dms")
 end)
 
 hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")

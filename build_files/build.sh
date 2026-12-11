@@ -25,6 +25,17 @@ dnf5 -y copr disable avengemedia/danklinux
 # Keep COPR repo files out of the final image entirely
 rm -f /etc/yum.repos.d/_copr:copr.fedorainfracloud.org:avengemedia:*.repo
 
+# Launcher main view (SPEC launcher mockup): our own sections (Quick actions, Games) sort above Applications.
+# One-line change to DMS's launcher; fails the build if DMS changes that line, instead of silently dropping it.
+python3 - <<'PY'
+p = "/usr/share/quickshell/dms/Modals/DLauncherV2/Controller.qml"
+s = open(p).read()
+old = "                priority = 2.6 + orderIdx * 0.01;"
+new = "                priority = (pluginId.startsWith(\"ob\") ? 1.5 : 2.6) + orderIdx * 0.01; // Obsidian Bloom: our sections above Applications"
+assert s.count(old) == 1, "DMS launcher changed: update the Obsidian Bloom section-priority patch"
+open(p, "w").write(s.replace(old, new))
+PY
+
 ### Apps, fonts, icons (Fedora repos)
 dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
     kitty fish \

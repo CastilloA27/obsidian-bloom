@@ -1,0 +1,89 @@
+#!/usr/bin/python3 -I
+"""Bring new Obsidian Bloom DMS defaults to an existing user, once per defaults version.
+
+The session copies our DMS settings only on the very first login. When a later image adds
+tiles, plugins or launcher behaviour, this adds just those pieces to the user's existing
+~/.config/dms files. Each step runs once (marker in ~/.local/state/obsidian-bloom), so
+anything the user changes afterwards stays changed. It never removes or rewrites other keys.
+"""
+import json
+import os
+import sys
+import tempfile
+
+HOME = os.path.expanduser("~")
+DMS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "dms")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "obsidian-bloom")
+DEFAULTS = "/usr/share/obsidian-bloom/dms"
+VERSION = 2  # bump when adding a step below
+
+
+def load(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def save(path, data):
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".ob-merge-")
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def step2(settings, plugins, default_settings, default_plugins):
+    """2026-12-10 :testing batch: CC tiles, Restart-to-Windows, Games shelf in the launcher's main view."""
+    # Plugins the image ships that this user has never had: enable them like a fresh install would
+    for pid, conf in default_plugins.items():
+        plugins.setdefault(pid, conf)
+    # Games shelf: part of the launcher's main view (no trigger word)
+    plugins.setdefault("obGamesShelf", {}).setdefault("noTrigger", True)
+
+    # Control-center tiles: add ours (Game Mode, Study Mode, Restart to Windows) if missing
+    widgets = settings.get("controlCenterWidgets")
+    if isinstance(widgets, list):
+        have = {w.get("id") for w in widgets if isinstance(w, dict)}
+        for w in default_settings.get("controlCenterWidgets", []):
+            if isinstance(w, dict) and str(w.get("id", "")).startswith("plugin_ob") and w.get("id") not in have:
+                widgets.insert(max(len(widgets) - 1, 0), w)  # before the trailing "edit" tile
+    if not settings.get("powerMenuBootEntries"):
+        settings["powerMenuBootEntries"] = default_settings.get("powerMenuBootEntries", [])
+
+    # Launcher main view: files and folders in results, Games section first among plugin sections
+    for key in ("dankLauncherV2IncludeFilesInAll", "dankLauncherV2IncludeFoldersInAll", "launcherPluginOrder"):
+        if key in default_settings:
+            settings[key] = default_settings[key]
+
+
+STEPS = {2: step2}
+
+
+def main():
+    os.makedirs(STATE, exist_ok=True)
+    marker = os.path.join(STATE, "dms-defaults-version")
+    try:
+        done = int(open(marker).read().strip() or 0)
+    except (OSError, ValueError):
+        done = 0
+    sp, pp = os.path.join(DMS, "settings.json"), os.path.join(DMS, "plugin_settings.json")
+    settings, plugins = load(sp), load(pp)
+    if settings is None or plugins is None:
+        # Fresh install (the session just copied our current defaults) or unreadable files: nothing to merge
+        open(marker, "w").write(f"{VERSION}\n")
+        return 0
+    default_settings, default_plugins = load(os.path.join(DEFAULTS, "settings.json")) or {}, load(os.path.join(DEFAULTS, "plugin_settings.json")) or {}
+    for v in sorted(STEPS):
+        if v > done:
+            STEPS[v](settings, plugins, default_settings, default_plugins)
+    if done < VERSION:
+        save(sp, settings)
+        save(pp, plugins)
+        open(marker, "w").write(f"{VERSION}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

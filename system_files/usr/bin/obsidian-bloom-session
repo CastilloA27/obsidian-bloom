@@ -18,6 +18,11 @@ for f in settings.json plugin_settings.json; do
         mkdir -p "$DMS_DIR" && cp "/usr/share/obsidian-bloom/dms/$f" "$DMS_DIR/$f"
     fi
 done
+# Existing users: add defaults that newer images introduced (once per defaults version; never overwrites later changes)
+/usr/libexec/obsidian-bloom/merge-dms-defaults || true
+# Games shelf: build the game list cache now, so the launcher's first open already shows it
+GAMES_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/obsidian-bloom/games.json"
+( mkdir -p "$(dirname "$GAMES_CACHE")" && /usr/libexec/obsidian-bloom/list-games > "$GAMES_CACHE.tmp" && mv "$GAMES_CACHE.tmp" "$GAMES_CACHE" ) &
 # Desktop icons start top-left on the main monitor (DMS stores widget positions in its state dir)
 DMS_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/dms"
 if [ ! -e "$DMS_STATE/session.json" ]; then

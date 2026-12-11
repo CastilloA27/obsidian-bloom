@@ -87,13 +87,41 @@ for x in /usr/libexec/obsidian-bloom/replay /usr/libexec/obsidian-bloom/install-
     [ -x "$x" ] && bash -n "$x" && pass "script ok: $x" || fail "script missing/broken: $x"
 done
 grep -qx 'com.dec05eba.gpu_screen_recorder.*' /usr/share/obsidian-bloom/flatpaks.list && pass "flatpak app list" || fail "flatpak app list"
-for u in obsidian-bloom-flatpaks obsidian-bloom-replay kde-baloo; do
+for u in obsidian-bloom-flatpaks obsidian-bloom-replay kde-baloo dsearch; do
     [ -e "/usr/lib/systemd/user/hyprland-session.target.wants/$u.service" ] && [ -f "/usr/lib/systemd/user/$u.service" ] \
         && pass "session starts $u" || fail "session doesn't start $u"
 done
 command -v dsearch >/dev/null && pass "dsearch (launcher file search)" || fail "dsearch missing"
 command -v cava >/dev/null && pass "cava" || fail "cava missing"
 [ -f /usr/share/obsidian-bloom/kitty/kitty.conf ] && [ ! -e /etc/xdg/kitty/kitty.conf ] && pass "kitty config is session-only" || fail "kitty config location"
+# Launcher main view: Games shelf + quick actions shown without a trigger, files included
+python3 - <<'PY' && pass "launcher main-view defaults" || fail "launcher main-view defaults"
+import json
+p = json.load(open("/usr/share/obsidian-bloom/dms/plugin_settings.json"))
+s = json.load(open("/usr/share/obsidian-bloom/dms/settings.json"))
+assert p["obGamesShelf"]["noTrigger"] and p["obQuickActions"]["noTrigger"]
+assert s["dankLauncherV2IncludeFilesInAll"] and s["launcherPluginOrder"][:2] == ["obQuickActions", "obGamesShelf"]
+PY
+grep -q 'Obsidian Bloom: our sections above Applications' /usr/share/quickshell/dms/Modals/DLauncherV2/Controller.qml \
+    && pass "launcher section order patch" || fail "launcher section order patch missing"
+grep -q 'dms run -c /usr/share/quickshell/dms' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "session runs the installed (patched) DMS UI" || fail "session runs the embedded DMS UI (patches ignored)"
+# Defaults merge for existing users: adds new tiles/settings once, keeps the user's own values
+MH=$(mktemp -d); mkdir -p "$MH/.config/dms"
+echo '{"controlCenterWidgets":[{"id":"wifi"},{"id":"edit"}],"powerMenuBootEntries":[],"dankLauncherV2IncludeFilesInAll":false,"myKey":1}' > "$MH/.config/dms/settings.json"
+echo '{"obDesktopIcons":{"enabled":false}}' > "$MH/.config/dms/plugin_settings.json"
+HOME="$MH" XDG_CONFIG_HOME= XDG_STATE_HOME= /usr/libexec/obsidian-bloom/merge-dms-defaults
+python3 - "$MH" <<'PY' && pass "dms defaults merge" || fail "dms defaults merge"
+import json, sys
+h = sys.argv[1]
+s = json.load(open(h + "/.config/dms/settings.json")); p = json.load(open(h + "/.config/dms/plugin_settings.json"))
+ids = [w["id"] for w in s["controlCenterWidgets"]]
+assert "plugin_obGameMode" in ids and ids[-1] == "edit" and s["myKey"] == 1, ids
+assert s["dankLauncherV2IncludeFilesInAll"] is True and s["powerMenuBootEntries"]
+assert p["obDesktopIcons"]["enabled"] is False and p["obGamesShelf"]["noTrigger"] is True
+assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "2"
+PY
+rm -rf "$MH"
 # kitty config parses cleanly for a fresh user (the session creates both included files)
 KH=$(mktemp -d); mkdir -p "$KH/.local/state/obsidian-bloom" "$KH/.config/kitty"
 touch "$KH/.local/state/obsidian-bloom/kitty-theme.conf" "$KH/.config/kitty/obsidian-bloom.conf"

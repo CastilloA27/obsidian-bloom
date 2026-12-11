@@ -1,6 +1,7 @@
 {
     "obGamesShelf": {
-        "enabled": true
+        "enabled": true,
+        "noTrigger": true
     },
     "obDesktopIcons": {
         "enabled": true
@@ -16,5 +17,9 @@
     },
     "obBootWindows": {
         "enabled": true
+    },
+    "obQuickActions": {
+        "enabled": true,
+        "noTrigger": true
     }
 }

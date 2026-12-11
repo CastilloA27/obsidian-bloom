@@ -164,5 +164,11 @@
             "id": "0002",
             "label": "Windows Boot Manager"
         }
+    ],
+    "dankLauncherV2IncludeFilesInAll": true,
+    "dankLauncherV2IncludeFoldersInAll": true,
+    "launcherPluginOrder": [
+        "obQuickActions",
+        "obGamesShelf"
     ]
 }

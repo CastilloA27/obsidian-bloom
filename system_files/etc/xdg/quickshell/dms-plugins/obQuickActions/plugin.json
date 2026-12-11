@@ -1,0 +1,13 @@
+{
+    "id": "obQuickActions",
+    "name": "Quick actions",
+    "description": "Obsidian Bloom: Screenshot, Lock, Color Picker and Clipboard as the launcher's quick-action row",
+    "version": "0.1.0",
+    "author": "Obsidian Bloom",
+    "icon": "bolt",
+    "type": "launcher",
+    "trigger": "!",
+    "viewMode": "tile",
+    "component": "./QuickActions.qml",
+    "permissions": ["process"]
+}
