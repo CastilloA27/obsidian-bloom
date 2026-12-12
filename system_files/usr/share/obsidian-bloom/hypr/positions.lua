@@ -51,6 +51,23 @@ local function monitor_named(name)
     end
 end
 
+-- The usable area of a monitor in global layout coordinates (minus bars/reserved space)
+local function area(m)
+    local sc = (m.scale and m.scale > 0) and m.scale or 1
+    local r = m.reserved or {}
+    local l, t = r.left or 0, r.top or 0
+    return m.x + l, m.y + t, m.width / sc - l - (r.right or 0), m.height / sc - t - (r.bottom or 0)
+end
+
+-- The window's centre lies on the monitor it belongs to
+local function on_its_monitor(w)
+    local m = w.monitor and monitor_named(w.monitor.name)
+    if not m then return true end
+    local ax, ay, aw, ah = area(m)
+    local cx, cy = w.at.x + w.size.x / 2, w.at.y + w.size.y / 2
+    return cx >= ax and cx < ax + aw and cy >= ay and cy < ay + ah
+end
+
 hl.on("window.close", function(w)
     if not w or disabled() or skip(w.class) or not w.floating then return end
     local ws = w.workspace
@@ -61,7 +78,7 @@ hl.on("window.close", function(w)
     if maximized and prev then
         -- keep the restore size from before it was maximized
         saved[w.class] = { mon = mon and mon.name or prev.mon, x = prev.x, y = prev.y, w = prev.w, h = prev.h, max = true }
-    elseif not maximized and w.fullscreen == 0 and w.size.x >= 120 and w.size.y >= 80 then
+    elseif not maximized and w.fullscreen == 0 and w.size.x >= 120 and w.size.y >= 80 and on_its_monitor(w) then
         saved[w.class] = { mon = mon and mon.name or "", x = w.at.x, y = w.at.y, w = w.size.x, h = w.size.y, max = false }
     else
         return
@@ -88,4 +105,54 @@ hl.on("window.open", function(w)
     if p.max then
         hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "set", window = w }))
     end
+end)
+
+-- Safety net (2026-12-11, seen on real hardware): windows came back from maximized, or opened, tiny and on the
+-- wrong monitor (centred in one monitor's own coordinates but placed in global ones). After a window opens or
+-- leaves maximized: if it's off its monitor, centre it there; if un-maximizing left it uselessly small, give it
+-- a normal size (70% x 75% of the screen). Windows already in a sane spot are never touched.
+local function fit(addr, grow)
+    local w
+    for _, o in ipairs(hl.get_windows() or {}) do
+        if o.address == addr then w = o end
+    end
+    if not w or not w.floating or (w.fullscreen or 0) ~= 0 or skip(w.class) then return end
+    if w.workspace and w.workspace.special then return end
+    local m = w.monitor and monitor_named(w.monitor.name)
+    if not m then return end
+    local ax, ay, aw, ah = area(m)
+    local ww, wh, resized = w.size.x, w.size.y, false
+    if grow and (ww < aw * 0.4 or wh < ah * 0.4) then
+        ww, wh, resized = math.floor(aw * 0.7), math.floor(ah * 0.75), true
+    end
+    ww, wh = math.min(ww, math.floor(aw)), math.min(wh, math.floor(ah))
+    local inside = on_its_monitor(w)
+    if inside and not resized and ww == w.size.x and wh == w.size.y then return end
+    local x, y = w.at.x, w.at.y
+    if not inside or resized then
+        x, y = math.floor(ax + (aw - ww) / 2), math.floor(ay + (ah - wh) / 2)
+    end
+    local t = "address:" .. addr
+    if ww ~= w.size.x or wh ~= w.size.y then
+        hl.dispatch(hl.dsp.window.resize({ x = ww, y = wh, window = t }))
+    end
+    hl.dispatch(hl.dsp.window.move({ x = x, y = y, window = t }))
+end
+
+local was_max = {}
+hl.on("window.fullscreen", function(w)
+    if not w or not w.address then return end
+    local addr, fs = w.address, w.fullscreen or 0
+    if fs == 0 and was_max[addr] then
+        hl.timer(function() fit(addr, true) end, { timeout = 120, type = "oneshot" })
+    end
+    was_max[addr] = (fs == 1) or nil
+end)
+hl.on("window.open", function(w)
+    if not w or not w.address then return end
+    local addr = w.address
+    hl.timer(function() fit(addr, false) end, { timeout = 150, type = "oneshot" })
+end)
+hl.on("window.close", function(w)
+    if w and w.address then was_max[w.address] = nil end
 end)
