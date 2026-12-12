@@ -35,6 +35,10 @@ hl.env("HYPRCURSOR_SIZE", "24")
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 -- Session-only kitty config, so kitty under Plasma stays stock (ADD.md P1: separate configs)
 hl.env("KITTY_CONFIG_DIRECTORY", "/usr/share/obsidian-bloom/kitty")
+-- NVIDIA shader cache: 10 GB and never auto-trimmed (the 1 GB default evicts big games' shaders, so Fortnite
+-- re-compiles and stutters in its first matches every time)
+hl.env("__GL_SHADER_DISK_CACHE_SIZE", "10737418240")
+hl.env("__GL_SHADER_DISK_CACHE_SKIP_CLEANUP", "1")
 -- NVIDIA (open kernel module) on Wayland
 hl.env("LIBVA_DRIVER_NAME", "nvidia")
 hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
@@ -150,6 +154,11 @@ hl.config({
         background_color = "rgb(000000)",
         focus_on_activate = true,
         vrr = 3,               -- adaptive sync for full-screen games
+    },
+
+    ecosystem = {
+        no_donation_nag = true, -- no donation pop-up after updates
+        no_update_news = true,  -- no "Hyprland was updated" news window
     },
 
     cursor = {
