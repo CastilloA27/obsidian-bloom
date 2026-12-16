@@ -1,0 +1,13 @@
+{
+    "id": "obEffects",
+    "name": "Effects",
+    "description": "Obsidian Bloom: glass, glow and motion effects, each with its own switch (paused in Game Mode)",
+    "version": "0.1.0",
+    "author": "Obsidian Bloom",
+    "type": "widget",
+    "capabilities": ["control-center"],
+    "component": "./Tile.qml",
+    "settings": "./Settings.qml",
+    "icon": "auto_awesome",
+    "permissions": ["process", "settings_read", "settings_write"]
+}

@@ -107,14 +107,24 @@ def step7(settings, plugins, default_settings, default_plugins):
 
 
 def step8(settings, plugins, default_settings, default_plugins):
-    # Firewall tile (2026-12-16): plugin on, tile after Restart-to-Windows (or before the trailing edit tile)
-    plugins.setdefault("obFirewall", {})["enabled"] = True  # one-time: nobody could have chosen "off" yet
+    # 2026-12-16: Firewall and Effects tiles. Plugins on (one-time: nobody could have chosen "off" yet), tiles after
+    # Restart-to-Windows (or before the trailing edit tile)
     widgets = settings.get("controlCenterWidgets")
-    if isinstance(widgets, list) and not any(isinstance(w, dict) and w.get("id") == "plugin_obFirewall" for w in widgets):
-        tile = {"id": "plugin_obFirewall", "enabled": True, "w": 2, "h": 1}
-        ids = [w.get("id") if isinstance(w, dict) else None for w in widgets]
-        at = ids.index("plugin_obBootWindows") + 1 if "plugin_obBootWindows" in ids else max(len(widgets) - 1, 0)
-        widgets.insert(at, tile)
+    if widgets is None and isinstance(default_settings.get("controlCenterWidgets"), list):
+        # DMS only saves settings that differ from its defaults, so a user who never edited the control center has
+        # no list at all, and step 2 silently skipped them: no Game/Study Mode or Restart-to-Windows tiles
+        # (the owner's PC, found 2026-12-16). Give them the full Obsidian Bloom layout.
+        settings["controlCenterWidgets"] = json.loads(json.dumps(default_settings["controlCenterWidgets"]))
+        widgets = settings["controlCenterWidgets"]
+    after = "plugin_obBootWindows"
+    for pid in ("obFirewall", "obEffects"):
+        plugins.setdefault(pid, {})["enabled"] = True
+        wid = "plugin_" + pid
+        if isinstance(widgets, list) and not any(isinstance(w, dict) and w.get("id") == wid for w in widgets):
+            ids = [w.get("id") if isinstance(w, dict) else None for w in widgets]
+            at = ids.index(after) + 1 if after in ids else max(len(widgets) - 1, 0)
+            widgets.insert(at, {"id": wid, "enabled": True, "w": 2, "h": 1})
+        after = wid
 
 
 STEPS = {2: step2, 3: step3, 4: step4, 5: step5, 6: step6, 7: step7, 8: step8}

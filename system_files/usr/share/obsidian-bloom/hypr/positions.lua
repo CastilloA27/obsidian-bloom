@@ -131,13 +131,18 @@ local function fit(addr, grow)
     if grow and (ww < aw * 0.4 or wh < ah * 0.4) then
         ww, wh, resized = math.floor(aw * 0.7), math.floor(ah * 0.75), true
     end
-    ww, wh = math.min(ww, math.floor(aw)), math.min(wh, math.floor(ah))
+    -- never bigger than the area once the title bar (30) and borders (2+2) are counted
+    ww, wh = math.min(ww, math.floor(aw) - 4), math.min(wh, math.floor(ah) - 34)
     local inside = on_its_monitor(w)
-    if inside and not resized and ww == w.size.x and wh == w.size.y then return end
     local x, y = w.at.x, w.at.y
     if not inside or resized then
         x, y = math.floor(ax + (aw - ww) / 2), math.floor(ay + (ah - wh) / 2)
     end
+    -- the whole window, title bar included, stays on its monitor (2026-12-16: an app opening larger than the
+    -- screen was shrunk but kept its off-screen corner, e.g. kitty at -652,-300)
+    x = math.max(math.floor(ax) + 2, math.min(x, math.floor(ax + aw - ww) - 2))
+    y = math.max(math.floor(ay) + 32, math.min(y, math.floor(ay + ah - wh) - 2))
+    if x == w.at.x and y == w.at.y and ww == w.size.x and wh == w.size.y then return end
     local t = "address:" .. addr
     if ww ~= w.size.x or wh ~= w.size.y then
         hl.dispatch(hl.dsp.window.resize({ x = ww, y = wh, window = t }))

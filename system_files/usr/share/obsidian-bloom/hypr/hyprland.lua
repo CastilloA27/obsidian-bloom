@@ -219,6 +219,8 @@ local OB = dofile("/usr/share/obsidian-bloom/hypr/glue.lua")
 dofile("/usr/share/obsidian-bloom/hypr/maximize.lua")
 -- Apps reopen where they were closed (position, size, monitor, maximized)
 dofile("/usr/share/obsidian-bloom/hypr/positions.lua")
+-- Effects catalog: glass, glow, bloom... each with its own switch (effects.lua, obEffects plugin)
+dofile("/usr/share/obsidian-bloom/hypr/effects.lua")
 
 ------------------------------------------------------------------
 -- Windows: everything floats; games are left alone

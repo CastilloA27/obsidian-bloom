@@ -93,8 +93,11 @@ function OB.set_game_mode(on, auto)
             dim_inactive = not on,
         },
     })
+    if on then hl.config({ decoration = { glow = { enabled = false } } }) end
     write_state("gamemode", on and "on" or "off")
     write_state("gamemode-auto", (on and auto) and "yes" or "no")
+    -- back from Game Mode: effects exactly as their switches say (effects.lua)
+    if not on and OB.effects_apply then OB.effects_apply() end
     -- Do Not Disturb and the wallpaper are restored exactly as they were: if DND was already on,
     -- Game Mode leaves it on when it ends; the wallpaper path is saved before it's cleared.
     if on then
@@ -192,6 +195,7 @@ end
 function OB.set_mode(mode)
     write_state("mode", mode)
     dofile("/usr/share/obsidian-bloom/themes/" .. mode .. "/hypr-colors.lua")
+    if OB.effects_apply then OB.effects_apply() end -- the theme reset bar/glow colours; effects pick the mode's
     local dark = mode == "night"
     hl.exec_cmd("dms ipc call theme " .. (dark and "dark" or "light"))
     hl.exec_cmd("gsettings set org.gnome.desktop.interface color-scheme " .. (dark and "prefer-dark" or "default"))
