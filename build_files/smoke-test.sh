@@ -36,6 +36,8 @@ command -v mpv >/dev/null && command -v qjs >/dev/null \
     && pass "Voltage runtime (mpv, quickjs-ng)" || fail "mpv/quickjs-ng missing"
 test -f /usr/share/obsidian-bloom/hypr/effects.lua && test -f /etc/xdg/quickshell/dms-plugins/obEffects/Tile.qml \
     && pass "effects catalog + obEffects plugin" || fail "effects catalog missing"
+test -f /usr/share/color-schemes/ObsidianBloomNight.colors && grep -q 'kde-session' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "KDE apps colour scheme (session-only)" || fail "KDE colour scheme missing"
 
 # 4. Default config parses
 if [ -f /usr/share/obsidian-bloom/hypr/hyprland.lua ]; then

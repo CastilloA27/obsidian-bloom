@@ -36,6 +36,8 @@ hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
+-- KDE apps' colour scheme + icons for this session only (apply-mode writes it per day/night; Plasma never sees it)
+hl.env("XDG_CONFIG_DIRS", (os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/obsidian-bloom/kde-session:/etc/xdg")
 -- Session-only kitty config, so kitty under Plasma stays stock (ADD.md P1: separate configs)
 hl.env("KITTY_CONFIG_DIRECTORY", "/usr/share/obsidian-bloom/kitty")
 -- NVIDIA shader cache: 10 GB and never auto-trimmed (the 1 GB default evicts big games' shaders, so Fortnite
