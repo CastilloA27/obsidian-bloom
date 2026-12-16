@@ -220,9 +220,7 @@ end)
 ------------------------------------------------------------------
 -- Keys for the glue
 ------------------------------------------------------------------
-hl.bind("SUPER + G",         function() OB.toggle_game_mode() end)
-hl.bind("SUPER + SHIFT + F", function() OB.toggle_study_mode() end)
-hl.bind("SUPER + SHIFT + D", function() OB.toggle_mode() end)
+-- (keys for these live in hyprland.lua, with descriptions, so the Super+/ cheat sheet lists them)
 -- Keyboard snapping (Windows-style): Super+Left/Right = half of the screen, same gaps as snap-assist
 local function snap_half(side)
     local w = hl.get_active_window()
@@ -245,8 +243,7 @@ local function snap_half(side)
     hl.dispatch(hl.dsp.window.resize({ x = half, y = math.floor(ah), window = target }))
     hl.dispatch(hl.dsp.window.move({ x = math.floor(x), y = math.floor(ay), window = target }))
 end
-hl.bind("SUPER + left",  function() snap_half("left") end)
-hl.bind("SUPER + right", function() snap_half("right") end)
+OB.snap_half = snap_half
 
 -- Alt+Tab / Alt+Shift+Tab: next/previous window, raised to the front (Hyprland has no switcher UI yet)
 -- Alt+Tab / Alt+Shift+Tab, Windows-style: most recently used window first, across all monitors
@@ -274,12 +271,17 @@ local function switch_window(step)
     local gen = switcher.gen
     hl.timer(function() if switcher.gen == gen then switcher.list = nil end end, { timeout = 900, type = "oneshot" })
 end
-hl.bind("ALT + TAB", function() switch_window(1) end)
-hl.bind("ALT + SHIFT + TAB", function() switch_window(-1) end)
+OB.switch_window = switch_window
 
-hl.bind("SUPER + down", function()
+-- Super+Down, Windows-style: a maximized window is restored first, otherwise it minimizes (with the genie)
+function OB.super_down()
     local w = hl.get_active_window()
-    if w then hl.dispatch(hl.dsp.window.move({ workspace = MIN_WS, follow = false, window = w })) end
-end)
+    if not w then return end
+    if OB.is_maximized and OB.is_maximized(w) then
+        OB.maximize(w, "unset")
+    else
+        OB.minimize(w)
+    end
+end
 
 return OB
