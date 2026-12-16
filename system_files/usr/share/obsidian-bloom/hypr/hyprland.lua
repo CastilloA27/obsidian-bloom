@@ -72,8 +72,9 @@ hl.config({
             bar_part_of_window = true,
             bar_precedence_over_border = true,
             on_double_click = "hyprctl eval 'OB.maximize()'",
-            -- Controls float just above the window's top-right corner; in the bar when maximized or at the top edge
-            ob_detached_controls = true,
+            -- Controls float just above the window's top-right corner; in the bar when maximized or at the top edge.
+            -- Off switch: touch ~/.local/state/obsidian-bloom/no-floating-controls and log in again.
+            ob_detached_controls = not io.open((os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/obsidian-bloom/no-floating-controls"),
         },
     },
 })
