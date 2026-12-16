@@ -27,5 +27,8 @@
   },
   "obNowPlaying": {
     "enabled": true
+  },
+  "obFirewall": {
+    "enabled": true
   }
 }

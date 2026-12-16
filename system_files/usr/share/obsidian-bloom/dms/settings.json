@@ -136,6 +136,12 @@
       "h": 1
     },
     {
+      "id": "plugin_obFirewall",
+      "enabled": true,
+      "w": 2,
+      "h": 1
+    },
+    {
       "id": "diskUsage",
       "enabled": true,
       "w": 4,

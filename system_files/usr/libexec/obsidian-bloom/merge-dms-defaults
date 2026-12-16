@@ -16,7 +16,7 @@ DMS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".con
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "obsidian-bloom")
 DEFAULTS = "/usr/share/obsidian-bloom/dms"
 DMS_STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "dms")
-VERSION = 7  # bump when adding a step below
+VERSION = 8  # bump when adding a step below
 
 
 def load(path):
@@ -106,7 +106,18 @@ def step7(settings, plugins, default_settings, default_plugins):
     settings.setdefault("soundVolumeChanged", False)
 
 
-STEPS = {2: step2, 3: step3, 4: step4, 5: step5, 6: step6, 7: step7}
+def step8(settings, plugins, default_settings, default_plugins):
+    # Firewall tile (2026-12-16): plugin on, tile after Restart-to-Windows (or before the trailing edit tile)
+    plugins.setdefault("obFirewall", {"enabled": True})
+    widgets = settings.get("controlCenterWidgets")
+    if isinstance(widgets, list) and not any(isinstance(w, dict) and w.get("id") == "plugin_obFirewall" for w in widgets):
+        tile = {"id": "plugin_obFirewall", "enabled": True, "w": 2, "h": 1}
+        ids = [w.get("id") if isinstance(w, dict) else None for w in widgets]
+        at = ids.index("plugin_obBootWindows") + 1 if "plugin_obBootWindows" in ids else max(len(widgets) - 1, 0)
+        widgets.insert(at, tile)
+
+
+STEPS = {2: step2, 3: step3, 4: step4, 5: step5, 6: step6, 7: step7, 8: step8}
 
 
 def main():
