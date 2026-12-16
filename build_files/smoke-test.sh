@@ -32,6 +32,8 @@ test -f /usr/share/obsidian-bloom/hypr/maximize.lua && grep -q 'maximize.lua' /u
     && pass "maximize.lua wired" || fail "maximize.lua missing"
 test -x /usr/libexec/obsidian-bloom/kded-guard && grep -q 'kded-guard' /usr/share/obsidian-bloom/hypr/hyprland.lua \
     && pass "kded-guard wired" || fail "kded-guard missing"
+command -v mpv >/dev/null && command -v qjs >/dev/null \
+    && pass "Voltage runtime (mpv, quickjs-ng)" || fail "mpv/quickjs-ng missing"
 
 # 4. Default config parses
 if [ -f /usr/share/obsidian-bloom/hypr/hyprland.lua ]; then

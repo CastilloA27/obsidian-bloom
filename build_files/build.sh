@@ -63,7 +63,8 @@ dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
     papirus-icon-theme papirus-icon-theme-dark kvantum qt6ct \
     wl-clipboard grim slurp playerctl brightnessctl \
     cava \
-    cups-pk-helper   # lets DMS add/manage printers without root
+    cups-pk-helper \
+    mpv quickjs-ng   # Voltage (YouTube Music client) audio engine + its JS runtime; cups-pk-helper lets DMS manage printers without root
 
 ### Fonts and cursor not in Fedora: pinned upstream releases, checksummed
 FONTDIR=/usr/share/fonts/outfit
