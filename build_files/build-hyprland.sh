@@ -19,8 +19,18 @@ dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
 # Bazzite ships Terra's Mesa and excludes Fedora's; take the -devel packages from terra-mesa,
 # pinned to the exact Mesa version already in the base (build stage only, never shipped)
 MESA_VR=$(rpm -q --qf '%{version}-%{release}\n' mesa-libgbm.x86_64 | head -1)
+# Terra drops old builds once a newer Mesa lands while the base image can lag behind (weekly build failed
+# 2026-12-15: 26.3.1-2 gone from terra-mesa). Hyprland only needs the headers + .pc files (it links the stable
+# libgbm.so.1 / libEGL.so.1 sonames), so then unpack Terra's current -devel RPMs without touching any library.
 dnf5 install -y --setopt=install_weak_deps=False --enablerepo=terra-mesa --setopt=excludepkgs= \
-    "mesa-libgbm-devel-${MESA_VR}" "mesa-libEGL-devel-${MESA_VR}"
+    "mesa-libgbm-devel-${MESA_VR}" "mesa-libEGL-devel-${MESA_VR}" \
+|| { echo "::warning::Mesa ${MESA_VR} devel gone from terra-mesa; unpacking its current headers instead"
+     mkdir -p /tmp/mesa-devel && cd /tmp/mesa-devel
+     dnf5 download --arch=x86_64 --arch=noarch --repo=terra-mesa --setopt=terra-mesa.enabled=1 --setopt=excludepkgs= \
+        mesa-libgbm-devel mesa-libEGL-devel   # KHR headers come from libglvnd-devel (installed above)
+     for r in ./*.rpm; do rpm2cpio "$r" | (cd / && cpio -idmu --quiet); done
+     cd /; rm -rf /tmp/mesa-devel
+     pkg-config --exists gbm egl || { echo "Mesa headers still missing"; exit 1; }; }
 
 # Hyprland 0.57 needs Lua 5.5; stop early with a clear message if the base lacks it
 pkg-config --modversion lua55 2>/dev/null || pkg-config --modversion lua5.5 2>/dev/null \
