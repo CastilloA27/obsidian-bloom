@@ -69,6 +69,8 @@ hl.config({
             bar_part_of_window = true,
             bar_precedence_over_border = true,
             on_double_click = "hyprctl eval 'OB.maximize()'",
+            -- Controls float just above the window's top-right corner; in the bar when maximized or at the top edge
+            ob_detached_controls = true,
         },
     },
 })
