@@ -20,13 +20,13 @@ for b in /usr/bin/Hyprland /usr/bin/hyprctl /usr/bin/hyprland-dialog /usr/lib64/
 done
 
 # 3. hyprbars was built against these exact Hyprland headers (plugin ABI)
-strings /usr/lib64/hyprland/plugins/hyprbars.so | grep -q "${HYPRLAND_TAG#v}" \
+grep -qaF "${HYPRLAND_TAG#v}" /usr/lib64/hyprland/plugins/hyprbars.so \
     && pass "hyprbars matches Hyprland ${HYPRLAND_TAG#v}" \
     || echo "[WARN] could not confirm hyprbars version string (not fatal)"
 # hyprbars carries our detached-pill patch
 grep -q 'detached control pill' /usr/share/obsidian-bloom/hypr/hyprland.lua && grep -q 'rgba(00000000)' /usr/share/obsidian-bloom/hypr/hyprland.lua \
     && pass "hyprbars pill config" || fail "hyprbars pill config missing"
-strings /usr/lib64/hyprland/plugins/hyprbars.so | grep -q 'ob_detached_controls' \
+grep -qa 'ob_detached_controls' /usr/lib64/hyprland/plugins/hyprbars.so \
     && pass "hyprbars floating controls (patch 0002)" || fail "hyprbars floating controls missing"
 test -f /usr/share/obsidian-bloom/hypr/maximize.lua && grep -q 'maximize.lua' /usr/share/obsidian-bloom/hypr/hyprland.lua \
     && pass "maximize.lua wired" || fail "maximize.lua missing"
@@ -146,8 +146,8 @@ grep -qx 'gtk-decoration-layout=:' "$GH/.config/gtk-3.0/settings.ini" && grep -q
     && pass "apps hide their own title buttons" || fail "gtk-session button layout"
 rm -rf "$GH"
 # 240 Hz shim: overrides QScreen::refreshRate and cleans LD_PRELOAD so launched apps don't inherit it
-nm -D --defined-only /usr/lib64/obsidian-bloom/qt-max-refresh.so 2>/dev/null | grep -q ' _ZNK7QScreen11refreshRateEv$' \
-    && strings /usr/lib64/obsidian-bloom/qt-max-refresh.so | grep -q '^LD_PRELOAD$' \
+nm -D --defined-only /usr/lib64/obsidian-bloom/qt-max-refresh.so 2>/dev/null | grep ' _ZNK7QScreen11refreshRateEv$' >/dev/null \
+    && grep -qa 'LD_PRELOAD' /usr/lib64/obsidian-bloom/qt-max-refresh.so \
     && pass "qt-max-refresh shim" || fail "qt-max-refresh shim missing or wrong symbol"
 grep -q "id: obNeck" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
     && grep -q "obNeckHovered" /usr/share/quickshell/dms/Modules/DIsland/IslandController.qml \
@@ -174,7 +174,7 @@ assert not [n for n in names if any(w in n for w in never)], names
 assert r[3]["result"]["isError"] is False
 assert r[4]["result"]["isError"] is True or "Denied" in r[4]["result"]["content"][0]["text"]
 ' <<<"$MCP_OUT" && pass "ob-mcp server (protocol, tools, deny fallback, no never-tools)" || fail "ob-mcp server broken"
-just --justfile /usr/share/ublue-os/just/60-custom.just --list 2>/dev/null | grep -q 'ob-mcp' && pass "ujust ob-mcp recipe" || fail "ujust ob-mcp recipe missing"
+just --justfile /usr/share/ublue-os/just/60-custom.just --list 2>/dev/null | grep 'ob-mcp' >/dev/null && pass "ujust ob-mcp recipe" || fail "ujust ob-mcp recipe missing"
 # Login screen theme (Plasma Login Manager): wallpaper path + greeter-only config dir must exist
 GW=$(sed -n "s|^Image=file://||p" /usr/lib/plasmalogin/plasmalogin.conf.d/50-obsidian-bloom.conf 2>/dev/null)
 GX=/usr/share/obsidian-bloom/themes/greeter/xdg
@@ -219,7 +219,8 @@ assert p["obNowPlaying"]["enabled"] is True
 assert any(w["widgetType"] == "obNowPlaying" for w in s["lockScreenWidgetInstances"]) and s["lockDateFormat"]
 ss = json.load(open(h + "/.local/state/dms/session.json"))["desktopWidgetInstancePositions"]
 assert "lock_nowplaying" in ss and "lock_clock" in ss and "dw_x" in ss, ss
-assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "7"
+assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "8"
+assert "plugin_obFirewall" in ids and "plugin_obEffects" in ids and p["obFirewall"]["enabled"] and p["obEffects"]["enabled"], ids
 assert s["soundLogin"] is True and s["soundVolumeChanged"] is False
 PY
 rm -rf "$MH"
