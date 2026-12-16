@@ -22,6 +22,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("/usr/libexec/pam_kwallet_init")
     -- Apps hide their own title buttons (the pill has them); Plasma restores its layout in its session
     hl.exec_cmd("/usr/libexec/obsidian-bloom/gtk-session")
+    -- KDE's kded6 (activated later by any KDE app) would restyle GTK as if this were Plasma; undo that
+    hl.exec_cmd("/usr/libexec/obsidian-bloom/kded-guard")
     -- Run the installed DMS UI (/usr/share/quickshell/dms) instead of the copy embedded in the dms binary:
     -- the image patches the installed one (launcher section order). Same DMS version either way.
     hl.exec_cmd("/usr/libexec/obsidian-bloom/login-intro")  -- login bloom; covers the screens until DMS is up

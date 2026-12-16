@@ -30,6 +30,8 @@ strings /usr/lib64/hyprland/plugins/hyprbars.so | grep -q 'ob_detached_controls'
     && pass "hyprbars floating controls (patch 0002)" || fail "hyprbars floating controls missing"
 test -f /usr/share/obsidian-bloom/hypr/maximize.lua && grep -q 'maximize.lua' /usr/share/obsidian-bloom/hypr/hyprland.lua \
     && pass "maximize.lua wired" || fail "maximize.lua missing"
+test -x /usr/libexec/obsidian-bloom/kded-guard && grep -q 'kded-guard' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "kded-guard wired" || fail "kded-guard missing"
 
 # 4. Default config parses
 if [ -f /usr/share/obsidian-bloom/hypr/hyprland.lua ]; then
