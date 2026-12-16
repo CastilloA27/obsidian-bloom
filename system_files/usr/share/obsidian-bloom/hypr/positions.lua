@@ -73,9 +73,13 @@ hl.on("window.close", function(w)
     local ws = w.workspace
     if ws and ws.special then return end -- minimized: keep the last visible spot
     local mon = w.monitor
-    local maximized = w.fullscreen == 1
+    local maximized = w.fullscreen == 1 or (OB and OB.is_maximized and OB.is_maximized(w))
     local prev = saved[w.class]
-    if maximized and prev then
+    local rb = OB and OB.restore_box and OB.restore_box(w.address)
+    if maximized and rb then
+        -- the restore box from before it was maximized (maximize.lua keeps it)
+        saved[w.class] = { mon = mon and mon.name or "", x = rb.x, y = rb.y, w = rb.w, h = rb.h, max = true }
+    elseif maximized and prev then
         -- keep the restore size from before it was maximized
         saved[w.class] = { mon = mon and mon.name or prev.mon, x = prev.x, y = prev.y, w = prev.w, h = prev.h, max = true }
     elseif not maximized and w.fullscreen == 0 and w.size.x >= 120 and w.size.y >= 80 and on_its_monitor(w) then
@@ -103,7 +107,9 @@ hl.on("window.open", function(w)
     hl.dispatch(hl.dsp.window.resize({ x = p.w, y = p.h, window = w }))
     hl.dispatch(hl.dsp.window.move({ x = x, y = y, window = w }))
     if p.max then
-        hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "set", window = w }))
+        -- after the move above, so the restore box is the saved one and it maximizes on the right monitor
+        local addr = w.address
+        hl.timer(function() if OB and OB.maximize then OB.maximize(addr, "set") end end, { timeout = 60, type = "oneshot" })
     end
 end)
 

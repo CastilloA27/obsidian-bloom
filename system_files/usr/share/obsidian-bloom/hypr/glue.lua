@@ -240,6 +240,7 @@ local function snap_half(side)
     if w.fullscreen and w.fullscreen ~= 0 then
         hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "unset", window = target }))
     end
+    if OB.unmark_maximized then OB.unmark_maximized(target) end
     hl.dispatch(hl.dsp.window.resize({ x = half, y = math.floor(ah), window = target }))
     hl.dispatch(hl.dsp.window.move({ x = math.floor(x), y = math.floor(ay), window = target }))
 end

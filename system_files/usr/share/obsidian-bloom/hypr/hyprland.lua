@@ -68,14 +68,14 @@ hl.config({
             bar_blur = true,
             bar_part_of_window = true,
             bar_precedence_over_border = true,
-            on_double_click = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\" })'",
+            on_double_click = "hyprctl eval 'OB.maximize()'",
         },
     },
 })
 -- Buttons are added right to left: close, maximize, minimize. Neutral tones read on both night and day bars.
 for _, b in ipairs({
     { icon = "\u{2715}", action = "hyprctl dispatch 'hl.dsp.window.close()'" },
-    { icon = "\u{25A2}", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\" })'" },
+    { icon = "\u{25A2}", action = "hyprctl eval 'OB.maximize()'" },
     { icon = "\u{2013}", action = "hyprctl eval 'OB.minimize()'" },
 }) do
     hl.plugin.hyprbars.add_button({ bg_color = "rgba(00000000)", fg_color = "rgba(8A8494ff)", size = 16, icon = b.icon, action = b.action })
@@ -209,6 +209,8 @@ hl.animation({ leaf = "workspaces",  enabled = false })  -- single desktop
 
 -- Desktop glue: minimize/restore, raise, Game Mode, day/night, wallpaper (glue.lua)
 local OB = dofile("/usr/share/obsidian-bloom/hypr/glue.lua")
+-- Maximize = fill the usable area as a normal floating window (fixes click-through; maximize.lua)
+dofile("/usr/share/obsidian-bloom/hypr/maximize.lua")
 -- Apps reopen where they were closed (position, size, monitor, maximized)
 dofile("/usr/share/obsidian-bloom/hypr/positions.lua")
 
@@ -274,7 +276,7 @@ hl.bind("ALT + SHIFT + F10",  hl.dsp.exec_cmd("/usr/libexec/obsidian-bloom/repla
 hl.bind("ALT + F9",           hl.dsp.exec_cmd("/usr/libexec/obsidian-bloom/replay record"))
 -- Keybind cheat sheet
 hl.bind("SUPER + slash",      hl.dsp.exec_cmd("dms ipc call keybinds toggle hyprland"))
-hl.bind(mod .. " + up",     hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
+hl.bind(mod .. " + up",     function() OB.maximize() end) -- our maximize, not Hyprland's fullscreen state (maximize.lua)
 hl.bind(mod .. " + F",      hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))
 hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
 hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })

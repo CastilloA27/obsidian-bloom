@@ -147,15 +147,22 @@ namespace {
         g.pendingZone = eZone::NONE;
         setZone(eZone::NONE, {}, nullptr);
         LOG(Log::DEBUG, "[snap-assist] drag ended, zone {}", (int)zone);
-        if (zone == eZone::NONE || !win)
+        if (!win)
             return;
         const auto sel = std::format("\"address:0x{:x}\"", reinterpret_cast<uintptr_t>(win.get()));
+        if (zone == eZone::NONE) {
+            // A maximized window dragged away by its bar: restore its size under the cursor (maximize.lua)
+            g_pEventLoopManager->doLater([sel] { evalLua(std::format("if OB and OB.after_drag then OB.after_drag({}) end", sel)); });
+            return;
+        }
         // Defer: let Hyprland finish its own drag-end bookkeeping before we move the window
         g_pEventLoopManager->doLater([zone, box, sel] {
             if (zone == eZone::MAXIMIZE) {
-                evalLua(std::format("hl.dispatch(hl.dsp.window.fullscreen({{ mode = \"maximized\", action = \"set\", window = {} }}))", sel));
+                // Our own maximize (fills the usable area, stays a normal floating window); see maximize.lua
+                evalLua(std::format("OB.maximize({}, \"set\")", sel));
                 return;
             }
+            evalLua(std::format("if OB and OB.unmark_maximized then OB.unmark_maximized({}) end", sel));
             evalLua(std::format("hl.dispatch(hl.dsp.window.resize({{ x = {}, y = {}, window = {} }}))", (int)box.w, (int)box.h, sel));
             evalLua(std::format("hl.dispatch(hl.dsp.window.move({{ x = {}, y = {}, window = {} }}))", (int)box.x, (int)box.y, sel));
         });
