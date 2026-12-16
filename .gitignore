@@ -10,3 +10,5 @@ _build-*/**
 *_rpm-ostree_*
 plugins/*/*.so
 .local-backups/
+__pycache__/
+*.pyc
