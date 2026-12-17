@@ -67,7 +67,7 @@ EOF
     before=$(ls "$RT/hypr" 2>/dev/null | sort)
     setsid -f dbus-run-session -- env -i HOME="$T" USER="$USER" LOGNAME="$USER" LANG="${LANG:-en_US.UTF-8}" \
         PATH="/usr/local/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY="$(cat "$PSOCKF")" \
-        XDG_CURRENT_DESKTOP="Hyprland:Obsidian" XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland \
+        XDG_CURRENT_DESKTOP="Hyprland:Obsidian" XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland OB_SLOWMO="${OB_SLOWMO:-1}" \
         Hyprland --config "$T/.config/hypr/hyprland.lua" > "$BASE/hyprland.log" 2>&1 < /dev/null
     for _ in $(seq 40); do
         new=$(comm -13 <(echo "$before") <(ls "$RT/hypr" 2>/dev/null | sort) | head -1)

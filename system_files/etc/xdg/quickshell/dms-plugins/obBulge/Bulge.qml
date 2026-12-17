@@ -1,21 +1,27 @@
 import QtQuick
+import QtQuick.Shapes
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
 import qs.Common
 import qs.Modules.Plugins
 
-// The bulge: a soft bump growing out of the bottom frame edge, glowing faintly (7 s breathing),
-// where the auto-hidden dock waits. When DMS reveals the dock it pours itself into it (shrinks as the dock grows out);
-// when the dock hides it settles back. Click-through, so the dock's own edge trigger still works.
-// Shows on the main monitor (DP-2); falls back to the first screen if no output has that name.
+// The liquid dock body (v3, reference: docs/reference/gemini/dock-reveal*). One continuous outline grows out of the
+// bottom edge: at rest a soft glowing bulge; when DMS reveals the dock the same outline swells into a tall dome, then
+// widens and flattens into the dock body, joined to the edge by concave fillets the whole time (never a neck, never
+// detached), with a slight overshoot. Hiding melts it back down along the same path. DMS draws only the icons on top
+// (dock-liquid.py), and only while this plugin claims the screen (ConnectedModeState.obLiquidHost).
+// Click-through, so the dock's own edge trigger still works. Main monitor (DP-2), else the first screen.
 PluginComponent {
     id: root
 
     readonly property var preferred: ["DP-2"]
     readonly property bool hasPreferred: Quickshell.screens.some(s => preferred.includes(s.name))
     // Approved motion (motion/motion.json): dock-in 350 ms spring, dock-out 250 ms ease-in, idle 7000 ms
-    readonly property int tIn: 350
-    readonly property int tOut: 250
+    // OB_SLOWMO=<n> (test sessions only) slows the reveal/hide n times, for recording preview GIFs frame by frame
+    readonly property real slow: Math.max(1, Number(Quickshell.env("OB_SLOWMO")) || 1)
+    readonly property int tIn: 380 * slow
+    readonly property int tOut: 260 * slow
     readonly property int tIdle: 7000
 
     Variants {
@@ -25,8 +31,6 @@ PluginComponent {
             id: win
             required property var modelData
             screen: modelData
-            // Shown with or without DMS's frame: the island bar layout turns the frame off (DMS treats them as
-            // exclusive), and the spec wants the island *and* the bulge dock.
             visible: true
 
             WlrLayershell.namespace: "ob:bulge"
@@ -34,34 +38,76 @@ PluginComponent {
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             exclusionMode: ExclusionMode.Ignore
             anchors.bottom: true
-            // base sits on the frame's inner edge, or on the screen edge when there's no frame
+            anchors.left: true
+            anchors.right: true
             margins.bottom: SettingsData.frameEnabled ? Math.max(0, SettingsData.frameThickness - 1) : 0
-            implicitWidth: 240
-            implicitHeight: 48
+            implicitHeight: 170
             color: "transparent"
             mask: Region {}   // never takes input
 
-            // Dock state: the image's dock patch publishes obDockShown (stock DMS only publishes surface descriptors
-            // when the connected frame is on); the descriptor check covers that frame mode / an unpatched DMS
+            readonly property string screenName: modelData.name
+            // claim this screen's dock body (DMS stops drawing its own) for as long as the plugin runs
+            function claim(on) {
+                const m = Object.assign({}, ConnectedModeState.obLiquidHost);
+                if (on) m[screenName] = true; else delete m[screenName];
+                ConnectedModeState.obLiquidHost = m;
+            }
+            Component.onCompleted: claim(true)
+            Component.onDestruction: claim(false)
+
+            // dock geometry + state from the patched DMS (dock-liquid.py); sane fallback until it arrives
+            readonly property var geom: (ConnectedModeState.obDockGeom || {})[screenName] || null
             readonly property bool dockShown: {
                 const own = ConnectedModeState.obDockShown;
-                if (own && own[win.modelData.name] !== undefined) return own[win.modelData.name];
-                ConnectedModeState.surfaceDescriptors;   // re-evaluate when any surface changes
-                return ConnectedModeState.surfaceDescriptorsOfKind(win.modelData.name, "dock").some(d => d && d.phase && d.phase !== "hidden");
+                if (own && own[screenName] !== undefined) return own[screenName];
+                return false;
+            }
+            readonly property real cx: geom ? geom.cx : width / 2
+            readonly property real dockW: geom ? geom.w : 420
+            readonly property real dockH: geom ? Math.min(geom.h, height - 30) : 76
+
+            // 0 = resting bulge, 1 = dock body; OutBack overshoots past 1 (the outline stretches up, a bit narrower)
+            property real t: dockShown ? 1 : 0
+            Behavior on t {
+                NumberAnimation {
+                    duration: win.dockShown ? root.tIn : root.tOut
+                    easing.type: win.dockShown ? Easing.OutBack : Easing.InCubic
+                    easing.overshoot: 1.5
+                }
             }
 
-            // Glow behind the bump: an ellipse that fades out fully inside this surface (no hard edge),
-            // drawn outside the bump so the swell never stretches it past the top of the surface.
+            function clamp01(x) { return Math.max(0, Math.min(1, x)); }
+            function smooth(x) { x = clamp01(x); return x * x * (3 - 2 * x); }
+            function lerp(a, b, k) { return a + (b - a) * k; }
+
+            // ---- outline geometry (window coords; base B = bottom edge) ----
+            readonly property real u: clamp01(t)
+            readonly property real over: Math.max(0, t - 1)
+            readonly property real B: height
+            // height leads (tall narrow dome first), width follows, corners flatten last
+            readonly property real hNow: lerp(16, dockH, smooth(u * 1.6)) + over * dockH * 0.8
+            readonly property real wNow: Math.max(40, lerp(120, dockW, smooth((u - 0.12) / 0.88)) - over * dockW * 0.3)
+            readonly property real cornerFinal: Math.min(dockH * 0.42, 34)
+            readonly property real flat: smooth((u - 0.4) / 0.6)
+            readonly property real rx: Math.min(wNow / 2, lerp(lerp(40, wNow / 2, smooth(u * 2.2)), cornerFinal, flat))
+            readonly property real fx: lerp(40, 18, smooth(u * 1.5))
+            readonly property real fy: Math.min(hNow / 2, lerp(8, 18, smooth(u * 1.5)))
+            readonly property real ry: Math.max(0, Math.min(hNow - fy, lerp(lerp(8, hNow * 0.8, smooth(u * 2.2)), cornerFinal, flat)))
+            readonly property real xl: cx - wNow / 2
+            readonly property real xr: cx + wNow / 2
+            readonly property real top: B - hNow
+            readonly property real leg: 90
+            readonly property real k: 0.55
+
+            // Glow behind the bulge: painted once, breathes as a GPU opacity animation (fades while the dock is open)
             Canvas {
                 id: glow
-                width: win.implicitWidth
-                height: win.implicitHeight - 2
-                anchors.horizontalCenter: parent.horizontalCenter
+                width: 240
+                height: 46
+                x: win.cx - width / 2
                 anchors.bottom: parent.bottom
-                // Breathing is a GPU opacity animation: the gradient is painted once, never per frame
-                // (per-frame Canvas repaints kept DMS's UI thread busy and made its own animations stutter).
                 property real breathe: 0.55
-                opacity: bump.opacity * breathe
+                opacity: (1 - win.u) * breathe
                 SequentialAnimation on breathe {
                     loops: Animation.Infinite
                     running: !win.dockShown
@@ -82,67 +128,96 @@ PluginComponent {
                     ctx.fillStyle = g;
                     ctx.fillRect(-rx, -rx, 2 * rx, rx);
                 }
+                Connections {
+                    target: Theme
+                    function onPrimaryChanged() { glow.requestPaint(); }
+                }
             }
 
+            // One path, used for the glass body (filled) and the rim (stroked, faded out along the legs)
+            readonly property string outline: {
+                const B = win.B, xl = win.xl, xr = win.xr, T = win.top;
+                const fx = win.fx, fy = win.fy, rx = win.rx, ry = win.ry, L = win.leg, k = win.k;
+                return `M ${xl - fx - L} ${B} L ${xl - fx} ${B}`
+                    + ` C ${xl - fx + k * fx} ${B} ${xl} ${B - fy + k * fy} ${xl} ${B - fy}`
+                    + ` L ${xl} ${T + ry}`
+                    + ` C ${xl} ${T + ry - k * ry} ${xl + rx - k * rx} ${T} ${xl + rx} ${T}`
+                    + ` L ${xr - rx} ${T}`
+                    + ` C ${xr - rx + k * rx} ${T} ${xr} ${T + ry - k * ry} ${xr} ${T + ry}`
+                    + ` L ${xr} ${B - fy}`
+                    + ` C ${xr} ${B - fy + k * fy} ${xr + fx - k * fx} ${B} ${xr + fx} ${B}`
+                    + ` L ${xr + fx + L} ${B}`;
+            }
+
+            // Glass body: dark, slightly lighter towards the top (the reference's glossy dome)
+            Shape {
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeWidth: -1
+                    fillGradient: LinearGradient {
+                        x1: 0; y1: win.top
+                        x2: 0; y2: win.B
+                        GradientStop { position: 0; color: Theme.withAlpha(Qt.lighter(Theme.hostSurface, 1.5), 0.9) }
+                        GradientStop { position: 0.35; color: Theme.withAlpha(Theme.hostSurface, 0.86) }
+                        GradientStop { position: 1; color: Theme.withAlpha(Theme.hostSurface, 0.92) }
+                    }
+                    PathSvg { path: win.outline }
+                }
+            }
+
+            // Rim: a soft wide glow + a thin bright line, both fading out along the legs
             Item {
-                id: bump
-                width: 168
-                height: 18
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                transformOrigin: Item.Bottom
-
-                // Hidden dock: resting bulge. Dock revealed: the bulge pours itself into the dock (shrinks + fades)
-                // while the dock grows out of it (dock-liquid.py); hiding refills it with a small springy splash.
-                scale: 1
-                opacity: win.dockShown ? 0 : 1
-                property real swell: win.dockShown ? 0.35 : 1
-                transform: Scale { origin.x: bump.width / 2; origin.y: bump.height; yScale: bump.swell; xScale: 1 - (1 - bump.swell) * 0.45 }
-                Behavior on swell {
-                    SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.005; duration: win.dockShown ? root.tIn : root.tOut }
-                }
-                Behavior on opacity {
-                    NumberAnimation { duration: win.dockShown ? root.tIn : root.tOut; easing.type: win.dockShown ? Easing.InQuad : Easing.OutCubic }
-                }
-
-                // The bump itself, in the frame's surface color (no frame: the dock's glass), with a thin lit rim
-                Canvas {
-                    id: shape
+                id: rim
+                anchors.fill: parent
+                visible: false
+                layer.enabled: true
+                Shape {
                     anchors.fill: parent
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.reset();
-                        const w = width, h = height;
-                        // Smooth hump: flat base, eased shoulders, rounded top
-                        ctx.beginPath();
-                        ctx.moveTo(0, h);
-                        ctx.bezierCurveTo(w * 0.22, h, w * 0.24, 0, w * 0.5, 0);
-                        ctx.bezierCurveTo(w * 0.76, 0, w * 0.78, h, w, h);
-                        ctx.closePath();
-                        ctx.fillStyle = SettingsData.frameEnabled ? Theme.frameSurfaceColor : Theme.withAlpha(Theme.hostSurface, 0.85);
-                        ctx.fill();
-                        ctx.lineWidth = 1.5;
-                        const a = Theme.primary;
-                        const rim = ctx.createLinearGradient(0, 0, w, 0);
-                        rim.addColorStop(0.15, Qt.rgba(a.r, a.g, a.b, 0));
-                        rim.addColorStop(0.5, Qt.rgba(a.r, a.g, a.b, 0.85));
-                        rim.addColorStop(0.85, Qt.rgba(a.r, a.g, a.b, 0));
-                        ctx.strokeStyle = rim;
-                        ctx.beginPath();
-                        ctx.moveTo(0, h);
-                        ctx.bezierCurveTo(w * 0.22, h, w * 0.24, 0, w * 0.5, 0);
-                        ctx.bezierCurveTo(w * 0.76, 0, w * 0.78, h, w, h);
-                        ctx.stroke();
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: Theme.withAlpha(Theme.primary, 0.22)
+                        strokeWidth: 7
+                        capStyle: ShapePath.RoundCap
+                        joinStyle: ShapePath.RoundJoin
+                        PathSvg { path: win.outline }
                     }
-                    Connections {
-                        target: Theme
-                        function onPrimaryChanged() { shape.requestPaint(); glow.requestPaint(); }
-                    }
-                    Connections {
-                        target: SettingsData
-                        function onFrameEnabledChanged() { shape.requestPaint(); }
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: Theme.withAlpha(Qt.lighter(Theme.primary, 1.25), 0.95)
+                        strokeWidth: 1.6
+                        capStyle: ShapePath.RoundCap
+                        PathSvg { path: win.outline }
                     }
                 }
+            }
+            Item {
+                id: rimFade
+                anchors.fill: parent
+                visible: false
+                layer.enabled: true
+                Rectangle {
+                    readonly property real span: win.wNow / 2 + win.fx + win.leg
+                    x: win.cx - span
+                    width: span * 2
+                    height: parent.height
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: "transparent" }
+                        GradientStop { position: 0.5 - (win.wNow / 2 + win.fx * 0.3) / (2 * parent.span); color: "white" }
+                        GradientStop { position: 0.5 + (win.wNow / 2 + win.fx * 0.3) / (2 * parent.span); color: "white" }
+                        GradientStop { position: 1; color: "transparent" }
+                    }
+                }
+            }
+            MultiEffect {
+                anchors.fill: parent
+                source: rim
+                maskEnabled: true
+                maskSource: rimFade
+                maskThresholdMin: 0
+                maskSpreadAtMin: 1
             }
         }
     }
