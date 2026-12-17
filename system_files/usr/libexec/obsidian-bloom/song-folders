@@ -12,7 +12,7 @@ Prints the theme name. Session-only: nothing else is touched.
 import os, re, shutil, sys
 from pathlib import Path
 
-ICONS = Path("/usr/share/icons")
+ICONS = Path(os.environ.get("OB_ICONS_DIR", "/usr/share/icons"))   # (env: tests only)
 DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "icons"
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "obsidian-bloom"
 NAME = "ObsidianBloomFolders"
@@ -37,9 +37,10 @@ def build(rgb, base):
             if not link.is_symlink() or re.search(r"-(blue|violet|obsidian)\b", link.name):
                 continue                              # only the plain names (folder, folder-documents, user-home, ...)
             final = link.resolve()                    # through alias chains (gtk-directory -> folder -> folder-blue)
-            if not re.match(r"(folder|user)-blue[-.]", final.name):
+            # plain names point at the blue set (stock Papirus) or the image's purple "obsidian" set
+            if not re.match(r"(folder|user)-(blue|obsidian)[-.]", final.name):
                 continue
-            twin = real / final.name.replace("-blue", "-violet", 1)
+            twin = real / re.sub(r"-(blue|obsidian)(?=[-.])", "-violet", final.name, count=1)
             if not twin.exists():
                 continue
             src = twin.resolve()
