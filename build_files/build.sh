@@ -82,6 +82,9 @@ tar -xJf /tmp/bibata.tar.xz -C /usr/share/icons/
 curl -fsSL -o /tmp/bibata-ice.tar.xz "https://github.com/ful1e5/Bibata_Cursor/releases/download/${BIBATA_TAG}/Bibata-Modern-Ice.tar.xz"
 echo "${BIBATA_ICE_SHA256}  /tmp/bibata-ice.tar.xz" | sha256sum -c
 tar -xJf /tmp/bibata-ice.tar.xz -C /usr/share/icons/
+# Folder icons in the accent purple (an "obsidian" colour set made from Papirus' violet folders)
+bash /ctx/papirus-obsidian-folders.sh /usr/share/icons
+gtk-update-icon-cache -f /usr/share/icons/Papirus /usr/share/icons/Papirus-Dark 2>/dev/null || true
 
 ### Session: Obsidian Bloom (Hyprland + DMS) next to the untouched KDE session
 chmod 755 /usr/bin/obsidian-bloom-session
