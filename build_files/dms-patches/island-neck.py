@@ -2,8 +2,9 @@
 """Obsidian Bloom: island notification "liquid neck" (SPEC custom piece #4).
 
 While a notification is showing and the island is not expanded, the pill stays as it is and a
-card hangs below it, joined by a waisted bridge (one filled path, so no seam between bridge and
-card). The card shows icon, title, "time • app", body; x dismisses, a click activates; hovering
+card drips out of it (Gemini reference docs/reference/gemini/island-notification.gif): the pill's underside
+sags into a drop on a stretching stem, the bulb spreads into the card, the stem stays as a thin liquid neck
+(one filled path: no seam). Dismiss runs it backwards. The card shows icon, title, "time • app", body; x dismisses, a click activates; hovering
 the card holds the notification timeout.
 
 Usage: island-neck.py <dms-root>   (e.g. /usr/share/quickshell/dms)
@@ -41,16 +42,17 @@ NECK = r'''
         readonly property bool shown: root.controller.notificationActive && !root.controller.expanded
                                       && !root.isVertical && !root.farEdge && root.notificationModel.summary.length > 0
         property real progress: 0
+        readonly property real slow: Math.max(1, Number(Quickshell.env("OB_SLOWMO")) || 1)   // test sessions only
         readonly property real pillX: root.currentVisualX
         readonly property real pillW: root.currentVisualWidth
         readonly property real pillBottom: root.currentVisualY + root.currentVisualHeight
         readonly property real pillR: Math.min(root.currentVisualHeight / 2, pillW / 2)
         readonly property real cardW: Math.max(pillW, 380)
         readonly property real cardH: Math.max(64, obNeckContent.implicitHeight + 24)
-        readonly property real gap: 12
-        // Outline traced around pill + neck + card (mockup: one glowing liquid shape)
+        readonly property real gap: 26     // stem length while the card is shown (Gemini reference: a long liquid neck)
+        // Outline traced around stem + card (one glowing liquid shape)
         readonly property color edge: root.notificationAccentColor.a > 0 ? root.notificationAccentColor : Theme.primary  // (a color never !== "transparent")
-        readonly property real edgeOn: Math.max(0, Math.min(1, progress * 2))
+        readonly property real edgeOn: Math.max(0, Math.min(1, progress * 3))
         readonly property real mouth: 2   // the fill reaches up under the pill's border: no seam at the joint
         // Stable (non-animated) card rect for the Wayland input mask.
         readonly property bool maskOn: shown
@@ -68,85 +70,87 @@ NECK = r'''
             obNeckOut.stop();
             if (shown) obNeckIn.start(); else obNeckOut.start();
         }
-        // Wait for the pill to morph into its notification face, then grow the neck out of it.
+        // The pill morphs into its notification face first, then the drip: a drop sags out of the pill's
+        // underside on a stretching stem, its bulb spreads into the card; the stem stays as a thin neck.
+        // Dismiss runs it backwards (content fades first), the stem thins and pulls back up.
         SequentialAnimation {
             id: obNeckIn
-            PauseAnimation { duration: root.reducedMotion ? 0 : 140 }
-            NumberAnimation { target: obNeck; property: "progress"; to: 1; duration: root.reducedMotion ? 0 : 280; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
+            PauseAnimation { duration: root.reducedMotion ? 0 : 140 * obNeck.slow }
+            NumberAnimation { target: obNeck; property: "progress"; to: 1; duration: root.reducedMotion ? 0 : 560 * obNeck.slow; easing.type: Easing.Linear }
         }
-        NumberAnimation { id: obNeckOut; target: obNeck; property: "progress"; to: 0; duration: root.reducedMotion ? 0 : 200; easing.type: Easing.InCubic }
+        NumberAnimation { id: obNeckOut; target: obNeck; property: "progress"; to: 0; duration: root.reducedMotion ? 0 : 340 * obNeck.slow; easing.type: Easing.InQuad }
 
-        // Animated geometry: the card grows out of the pill's width, the bridge stretches with it.
+        function c01(x) { return Math.max(0, Math.min(1, x)); }
+        function sm(x) { x = c01(x); return x * x * (3 - 2 * x); }
+        function lerp(a, b, k) { return a + (b - a) * k; }
+        function outBack(x) { x = c01(x); const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
+
+        // ---- geometry: each part on its own curve ----
         readonly property real p: Math.max(0, progress)
-        readonly property real g: gap * Math.min(1, p)
-        readonly property real w: pillW + (cardW - pillW) * p
-        readonly property real h: Math.max(0, cardH * p)
-        readonly property real cx: pillX + pillW / 2 - w / 2
-        readonly property real cy: pillBottom + g
-        readonly property real rr: Math.min(18, h / 2, w / 2)
-        readonly property real bx0: pillX + pillR
-        readonly property real bx1: pillX + pillW - pillR
-        readonly property real waist: Math.min(g * 0.9, (bx1 - bx0) / 3)
+        readonly property real drop: sm(p / 0.3)                    // the bulb forms
+        readonly property real stretch: outBack(p / 0.5)            // the stem stretches down (overshoots, springs back)
+        readonly property real m: obNeckOut.running ? sm((p - 0.32) / 0.68) : outBack((p - 0.32) / 0.68)   // bulb spreads into the card (springy in; no bulge on dismiss)
+        readonly property real d: 26 * drop                          // bulb diameter
+        readonly property real sx: pillX + pillW / 2                 // stem centre
+        readonly property real topY: pillBottom - mouth
+        readonly property real len: gap * stretch                    // stem length (top of bulb/card below the pill)
+        readonly property real w: Math.max(0, lerp(d, cardW, m))
+        readonly property real h: Math.max(0, lerp(d, cardH, m))
+        readonly property real cx: sx - w / 2
+        readonly property real cy: pillBottom + len
+        readonly property real rr: Math.max(0, Math.min(lerp(d / 2, 18, sm((p - 0.4) / 0.6)), h / 2, w / 2))
+        readonly property real a: Math.min(lerp(2.5, 8, sm(p / 0.6)), w / 2)        // stem half width
+        readonly property real f1: Math.min(lerp(5, 15, sm(p / 0.6)), pillW / 2 - pillR + 6, len * 0.6)   // flare into the pill
+        readonly property real f2: Math.max(0, Math.min(lerp(2, 15, m), w / 2 - a - rr, len * 0.5))       // flare into the card
+        readonly property real k: 0.55
+
+        // open outline (no line across the pill's mouth) and the closed fill share one path
+        readonly property string outlinePath: {
+            const sx = obNeck.sx, a = obNeck.a, T = obNeck.topY, f1 = obNeck.f1, f2 = obNeck.f2, k = obNeck.k;
+            const cy = obNeck.cy, cx = obNeck.cx, w = obNeck.w, h = obNeck.h, r = obNeck.rr;
+            const L = sx - a, R = sx + a;
+            return `M ${R + f1} ${T}`
+                + ` C ${R + f1 - k * f1} ${T} ${R} ${T + f1 - k * f1} ${R} ${T + f1}`
+                + ` L ${R} ${cy - f2}`
+                + ` C ${R} ${cy - f2 + k * f2} ${R + f2 - k * f2} ${cy} ${R + f2} ${cy}`
+                + ` L ${cx + w - r} ${cy}`
+                + ` C ${cx + w - r + k * r} ${cy} ${cx + w} ${cy + r - k * r} ${cx + w} ${cy + r}`
+                + ` L ${cx + w} ${cy + h - r}`
+                + ` C ${cx + w} ${cy + h - r + k * r} ${cx + w - r + k * r} ${cy + h} ${cx + w - r} ${cy + h}`
+                + ` L ${cx + r} ${cy + h}`
+                + ` C ${cx + r - k * r} ${cy + h} ${cx} ${cy + h - r + k * r} ${cx} ${cy + h - r}`
+                + ` L ${cx} ${cy + r}`
+                + ` C ${cx} ${cy + r - k * r} ${cx + r - k * r} ${cy} ${cx + r} ${cy}`
+                + ` L ${L - f2} ${cy}`
+                + ` C ${L - f2 + k * f2} ${cy} ${L} ${cy - f2 + k * f2} ${L} ${cy - f2}`
+                + ` L ${L} ${T + f1}`
+                + ` C ${L} ${T + f1 - k * f1} ${L - f1 + k * f1} ${T} ${L - f1} ${T}`;
+        }
 
         Shape {
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
-            visible: obNeck.h > 1 && obNeck.bx1 > obNeck.bx0
-            ShapePath {   // outline (open: no line across the pill's mouth)
+            visible: obNeck.h > 0.5
+            ShapePath {   // soft glow under the rim
                 fillColor: "transparent"
                 strokeWidth: 6
                 strokeColor: Theme.withAlpha(obNeck.edge, 0.22 * obNeck.edgeOn)
                 capStyle: ShapePath.RoundCap
                 joinStyle: ShapePath.RoundJoin
-                startX: obNeck.bx1; startY: obNeck.pillBottom - obNeck.mouth
-                PathQuad { x: obNeck.bx1 + obNeck.waist; y: obNeck.cy; controlX: obNeck.bx1 - obNeck.waist; controlY: obNeck.pillBottom + obNeck.g * 0.55 }
-                PathLine { x: obNeck.cx + obNeck.w - obNeck.rr; y: obNeck.cy }
-                PathArc { x: obNeck.cx + obNeck.w; y: obNeck.cy + obNeck.rr; radiusX: obNeck.rr; radiusY: obNeck.rr }
-                PathLine { x: obNeck.cx + obNeck.w; y: obNeck.cy + obNeck.h - obNeck.rr }
-                PathArc { x: obNeck.cx + obNeck.w - obNeck.rr; y: obNeck.cy + obNeck.h; radiusX: obNeck.rr; radiusY: obNeck.rr }
-                PathLine { x: obNeck.cx + obNeck.rr; y: obNeck.cy + obNeck.h }
-                PathArc { x: obNeck.cx; y: obNeck.cy + obNeck.h - obNeck.rr; radiusX: obNeck.rr; radiusY: obNeck.rr }
-                PathLine { x: obNeck.cx; y: obNeck.cy + obNeck.rr }
-                PathArc { x: obNeck.cx + obNeck.rr; y: obNeck.cy; radiusX: obNeck.rr; radiusY: obNeck.rr }
-                PathLine { x: obNeck.bx0 - obNeck.waist; y: obNeck.cy }
-                PathQuad { x: obNeck.bx0; y: obNeck.pillBottom - obNeck.mouth; controlX: obNeck.bx0 + obNeck.waist; controlY: obNeck.pillBottom + obNeck.g * 0.55 }
+                PathSvg { path: obNeck.outlinePath }
             }
-
-            ShapePath {
+            ShapePath {   // glass body (closed along the pill's underside)
                 strokeWidth: -1
                 fillColor: root.effectiveSurfaceColor
-                startX: obNeck.bx0; startY: obNeck.pillBottom - obNeck.mouth
-                PathLine { x: obNeck.bx1; y: obNeck.pillBottom - obNeck.mouth }
-                PathQuad { x: obNeck.bx1 + obNeck.waist; y: obNeck.cy; controlX: obNeck.bx1 - obNeck.waist; controlY: obNeck.pillBottom + obNeck.g * 0.55 }
-                PathLine { x: obNeck.cx + obNeck.w - obNeck.rr; y: obNeck.cy }
-                PathArc { x: obNeck.cx + obNeck.w; y: obNeck.cy + obNeck.rr; radiusX: obNeck.rr; radiusY: obNeck.rr }
-                PathLine { x: obNeck.cx + obNeck.w; y: obNeck.cy + obNeck.h - obNeck.rr }
-                PathArc { x: obNeck.cx + obNeck.w - obNeck.rr; y: obNeck.cy + obNeck.h; radiusX: obNeck.rr; radiusY: obNeck.rr }
-                PathLine { x: obNeck.cx + obNeck.rr; y: obNeck.cy + obNeck.h }
-                PathArc { x: obNeck.cx; y: obNeck.cy + obNeck.h - obNeck.rr; radiusX: obNeck.rr; radiusY: obNeck.rr }
-                PathLine { x: obNeck.cx; y: obNeck.cy + obNeck.rr }
-                PathArc { x: obNeck.cx + obNeck.rr; y: obNeck.cy; radiusX: obNeck.rr; radiusY: obNeck.rr }
-                PathLine { x: obNeck.bx0 - obNeck.waist; y: obNeck.cy }
-                PathQuad { x: obNeck.bx0; y: obNeck.pillBottom - obNeck.mouth; controlX: obNeck.bx0 + obNeck.waist; controlY: obNeck.pillBottom + obNeck.g * 0.55 }
+                PathSvg { path: obNeck.outlinePath + " Z" }
             }
-            ShapePath {   // outline (open: no line across the pill's mouth)
+            ShapePath {   // rim
                 fillColor: "transparent"
                 strokeWidth: 1.5
                 strokeColor: Theme.withAlpha(obNeck.edge, 0.9 * obNeck.edgeOn)
                 capStyle: ShapePath.RoundCap
                 joinStyle: ShapePath.RoundJoin
-                startX: obNeck.bx1; startY: obNeck.pillBottom - obNeck.mouth
-                PathQuad { x: obNeck.bx1 + obNeck.waist; y: obNeck.cy; controlX: obNeck.bx1 - obNeck.waist; controlY: obNeck.pillBottom + obNeck.g * 0.55 }
-                PathLine { x: obNeck.cx + obNeck.w - obNeck.rr; y: obNeck.cy }
-                PathArc { x: obNeck.cx + obNeck.w; y: obNeck.cy + obNeck.rr; radiusX: obNeck.rr; radiusY: obNeck.rr }
-                PathLine { x: obNeck.cx + obNeck.w; y: obNeck.cy + obNeck.h - obNeck.rr }
-                PathArc { x: obNeck.cx + obNeck.w - obNeck.rr; y: obNeck.cy + obNeck.h; radiusX: obNeck.rr; radiusY: obNeck.rr }
-                PathLine { x: obNeck.cx + obNeck.rr; y: obNeck.cy + obNeck.h }
-                PathArc { x: obNeck.cx; y: obNeck.cy + obNeck.h - obNeck.rr; radiusX: obNeck.rr; radiusY: obNeck.rr }
-                PathLine { x: obNeck.cx; y: obNeck.cy + obNeck.rr }
-                PathArc { x: obNeck.cx + obNeck.rr; y: obNeck.cy; radiusX: obNeck.rr; radiusY: obNeck.rr }
-                PathLine { x: obNeck.bx0 - obNeck.waist; y: obNeck.cy }
-                PathQuad { x: obNeck.bx0; y: obNeck.pillBottom - obNeck.mouth; controlX: obNeck.bx0 + obNeck.waist; controlY: obNeck.pillBottom + obNeck.g * 0.55 }
+                PathSvg { path: obNeck.outlinePath }
             }
         }
 
@@ -154,7 +158,8 @@ NECK = r'''
             id: obNeckCard
             x: obNeck.cx; y: obNeck.cy; width: obNeck.w; height: obNeck.h
             clip: true
-            opacity: Math.max(0, Math.min(1, (obNeck.progress - 0.35) / 0.5))
+            opacity: obNeck.shown ? Math.max(0, Math.min(1, (obNeck.progress - 0.6) / 0.35)) : 0   // content once the card has formed; gone at once on dismiss (the model is already empty)
+            Behavior on opacity { enabled: !obNeck.shown; NumberAnimation { duration: 90 * obNeck.slow } }
 
             HoverHandler { onHoveredChanged: root.controller.obNeckHovered = hovered }
             MouseArea {
@@ -274,7 +279,7 @@ ENV_NEW = (
 )
 
 patch("Modules/DIsland/DIslandSurface.qml", [
-    ("import QtQuick\n", "import QtQuick\nimport QtQuick.Shapes\n"),
+    ("import QtQuick\n", "import QtQuick\nimport QtQuick.Shapes\nimport Quickshell\n"),
     ("".join(ENV_OLD), ENV_NEW),
     ("\n    function updateFittsPointerInside() {", NECK),
     # While the neck is out, the pill wears the same outline, so pill + neck + card read as one shape
