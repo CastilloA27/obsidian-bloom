@@ -164,7 +164,14 @@ MCP_OUT=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":
     '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
     '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"disks","arguments":{}}}' \
     '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"restart_user_service","arguments":{"unit":"x.service"}}}' \
-    | HOME=$(mktemp -d) timeout 60 /usr/libexec/obsidian-bloom/ob-mcp 2>/dev/null)
+    | HOME=$(mktemp -d) timeout 60 python3 -I -c '
+# ob-mcp only runs when Claude starts it (parent check); load it as a module and call main() to test the protocol
+import importlib.machinery, importlib.util
+l = importlib.machinery.SourceFileLoader("ob_mcp", "/usr/libexec/obsidian-bloom/ob-mcp")
+m = importlib.util.module_from_spec(importlib.util.spec_from_loader("ob_mcp", l)); l.exec_module(m); m.main()' 2>/dev/null)
+# ...and started directly by anything else (here: this shell) it refuses
+HOME=$(mktemp -d) timeout 20 /usr/libexec/obsidian-bloom/ob-mcp </dev/null 2>&1 | grep -q "refusing to run" \
+    && pass "ob-mcp refuses non-Claude callers" || fail "ob-mcp ran for a non-Claude caller"
 python3 -I -c '
 import json, sys
 r = {m["id"]: m for m in map(json.loads, sys.stdin.read().splitlines())}
@@ -172,7 +179,8 @@ assert r[1]["result"]["serverInfo"]["name"] == "ob-mcp"
 names = {t["name"] for t in r[2]["result"]["tools"]}
 assert {"system_status", "screenshot", "flatpak"} <= names, names
 never = ("reboot", "poweroff", "shutdown", "switch", "rollback", "rebase", "sudo", "root", "shell", "exec", "partition", "mkfs", "karg", "mok", "firewall", "ssh", "keyring", "password")
-assert not [n for n in names if any(w in n for w in never)], names
+approved = {"root_command", "android_root"}   # the approved root tools: approval dialog + pkexec password every time
+assert not [n for n in names - approved if any(w in n for w in never)], names
 assert r[3]["result"]["isError"] is False
 assert r[4]["result"]["isError"] is True or "Denied" in r[4]["result"]["content"][0]["text"]
 ' <<<"$MCP_OUT" && pass "ob-mcp server (protocol, tools, deny fallback, no never-tools)" || fail "ob-mcp server broken"
