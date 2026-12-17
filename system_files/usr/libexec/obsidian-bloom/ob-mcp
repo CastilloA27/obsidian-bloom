@@ -90,6 +90,14 @@ def hypr_eval(lua):
     run(["hyprctl", "eval", lua], check=True)
 
 
+def hypr_dispatch(lua_call):
+    """Hyprland 0.57 dispatch (Lua form, e.g. 'hl.dsp.focus({ window = "address:0x1" })'); the old
+    `hyprctl dispatch focuswindow …` syntax is rejected. hyprctl can print an error with exit 0, so check both."""
+    code, out = run(["hyprctl", "dispatch", lua_call])
+    if code or out.strip().lower().startswith("error"):
+        raise ToolError(f"hyprctl dispatch failed: {out.strip()[:300]}")
+
+
 class ToolError(Exception):
     pass
 
@@ -317,17 +325,21 @@ def t_window(args):
         raise ToolError("no window with that address")
     sel = f"address:{addr}"
     if action == "focus":
-        run(["hyprctl", "dispatch", "focuswindow", sel], check=True)
+        hypr_dispatch(f'hl.dsp.focus({{ window = "{sel}" }})')
     elif action == "close":
-        run(["hyprctl", "dispatch", "closewindow", sel], check=True)        # polite close: the app may ask to save
+        hypr_dispatch(f'hl.dsp.window.close({{ window = "{sel}" }})')   # polite close: the app may ask to save
     elif action in ("move", "resize"):
         a, b = int(args.get("x" if action == "move" else "width", -1)), int(args.get("y" if action == "move" else "height", -1))
         if action == "resize" and (a < 200 or b < 120):
             raise ToolError("width/height too small (min 200x120)")
         if action == "move" and (a < 0 or b < 0):
             raise ToolError("x and y must be >= 0 (global layout coordinates)")
-        disp = "movewindowpixel" if action == "move" else "resizewindowpixel"
-        run(["hyprctl", "dispatch", disp, f"exact {a} {b},{sel}"], check=True)
+        if action == "move":
+            hypr_dispatch(f'hl.dsp.window.move({{ x = {a}, y = {b}, window = "{sel}" }})')
+        else:   # Hyprland's resize keeps the centre; put the top-left corner back where it was
+            at = next(c["at"] for c in jrun(["hyprctl", "-j", "clients"]) if c["address"] == addr)
+            hypr_dispatch(f'hl.dsp.window.resize({{ x = {a}, y = {b}, window = "{sel}" }})')
+            hypr_dispatch(f'hl.dsp.window.move({{ x = {at[0]}, y = {at[1]}, window = "{sel}" }})')
     elif action == "minimize":
         hypr_eval(f"OB.minimize(hl.get_window('{sel}'))")
     else:
