@@ -36,8 +36,24 @@ function OB.song_accent(rgb, rgb2)
 end
 
 -- Day/night reloads the theme colours (and the effects); put the song's border back on top
-local set_mode = OB.set_mode
+-- (loading this file again must not wrap the wrapper)
+OB._set_mode_plain = OB._set_mode_plain or OB.set_mode
 function OB.set_mode(m)
-    set_mode(m)
+    OB._set_mode_plain(m)
     apply_border()
+end
+
+-- A config reload (DMS triggers one whenever its theme changes, i.e. on every song colour) starts Lua fresh:
+-- the daemon keeps the current colour in song-accent ("RRGGBB RRGGBB"), so put it straight back.
+do
+    local st = (os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/obsidian-bloom/"
+    local function read(name)
+        local f = io.open(st .. name)
+        local v = f and f:read("l")
+        if f then f:close() end
+        return v
+    end
+    local saved = read("song-colors") == "on" and read("song-accent")
+    local a, b = (saved or ""):match("^(%x%x%x%x%x%x) (%x%x%x%x%x%x)$")
+    if a then OB.song_accent(a, b) end
 end

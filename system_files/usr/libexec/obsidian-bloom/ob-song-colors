@@ -22,6 +22,7 @@ FADE_S, STEPS = 1.0, 12
 IDLE_BACK_S = 20
 BASE_THEME = Path("/usr/share/obsidian-bloom/themes/dms/theme.json")
 SONG_THEME = STATE / "dms-song-theme.json"
+ACCENT_FILE = STATE / "song-accent"
 DMS_SETTINGS = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "dms/settings.json"
 
 
@@ -111,10 +112,15 @@ def on_accent(c):
 
 # ------------------------------------------------------------------ DMS (its custom theme file reloads live)
 
-def write_json(path, data):
+def write_text(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2))
+    tmp.write_text(text)
     tmp.replace(path)
+
+
+def write_json(path, data):
+    write_text(path, json.dumps(data, indent=2))
 
 
 def dms_point_at(theme_file):
@@ -186,8 +192,27 @@ def hexs(c):
     return "%02X%02X%02X" % tuple(max(0, min(255, int(round(v)))) for v in c)
 
 
+# Lua the daemon needs inside Hyprland. The image loads it from hyprland.lua; OB_SONG_LUA (":"-separated files)
+# loads extra/newer copies, e.g. while testing from the repo. A config reload drops anything loaded that way,
+# so a "nil value" answer reloads them and retries once.
+EXTRA_LUA = [f for f in os.environ.get("OB_SONG_LUA", "").split(":") if f]
+
+
+def hypr_load_extra():
+    for f in EXTRA_LUA:
+        subprocess.run(["hyprctl", "eval", f'dofile("{f}")'], capture_output=True, timeout=5)
+
+
 def hypr(lua):
-    subprocess.run(["hyprctl", "eval", lua], capture_output=True, timeout=5)
+    r = subprocess.run(["hyprctl", "eval", lua], capture_output=True, text=True, timeout=5)
+    out = (r.stdout + r.stderr).strip()
+    if r.returncode != 0 or out.startswith("error"):
+        if "nil value" in out and EXTRA_LUA:
+            hypr_load_extra()
+            r = subprocess.run(["hyprctl", "eval", lua], capture_output=True, text=True, timeout=5)
+            out = (r.stdout + r.stderr).strip()
+        if r.returncode != 0 or out.startswith("error"):
+            sys.stderr.write(f"hyprctl: {out[:200]}\n")
 
 
 class Painter:
@@ -208,10 +233,16 @@ class Painter:
                 hypr(f'OB.song_accent("{hexs(c)}", "{hexs(second_stop(c))}")')
                 time.sleep(FADE_S / STEPS)
             if target is None:
+                ACCENT_FILE.unlink(missing_ok=True)
                 hypr("OB.song_accent(nil)")   # exactly the theme's own colours again
                 dms_theme_back()
             else:
+                # Hyprland reloads its config when DMS's theme changes; song-colors.lua re-applies this file on load
+                write_text(ACCENT_FILE, f"{hexs(target)} {hexs(second_stop(target))}\n")
                 dms_song_theme(target)        # DMS swaps once, at the end of the border fade
+                if EXTRA_LUA:                 # testing copies don't survive that reload: load them again
+                    time.sleep(2.5)
+                    hypr_load_extra()
             self.cur = target
 
 
@@ -227,6 +258,7 @@ def pick_player(states):
 
 
 def main():
+    hypr_load_extra()
     painter = Painter()
     states = {}                  # player -> (status, artUrl)
     idle_since = [None]
@@ -283,6 +315,7 @@ def main():
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--reset"]:                                # service stop: the theme's own colours again
+        ACCENT_FILE.unlink(missing_ok=True)
         hypr("OB.song_accent(nil)")
         dms_theme_back()
         sys.exit(0)
