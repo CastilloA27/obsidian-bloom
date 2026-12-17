@@ -267,14 +267,20 @@ class Painter:
             end = target or BRAND
             if self.cur == target:
                 return
-            apps_prepare(target)              # app themes + folder icons built first (~1 s), nothing switches yet
+            # Immediate (owner 2026-12-17): the shell swap starts at once; app themes + folder icons are built
+            # meanwhile (~1 s) and switch halfway through the glide (wall clock, so a slow border fade can't hold
+            # it up), or as soon as they're built if that takes longer.
+            prep = threading.Thread(target=apps_prepare, args=(target,), daemon=True)
+            prep.start()
             if target is None:
                 dms_theme_back()
             else:
                 dms_song_theme(target)
-            # apps / kitty / desktop folders: one step, halfway through the shell's glide (wall clock, so a slow
-            # border fade can't hold it up)
-            threading.Timer(DMS_LAG_S + FADE_S / 2 - RELOAD_LAG_S, apps_reload).start()
+
+            def switch_apps():
+                prep.join(20)
+                apps_reload()
+            threading.Timer(DMS_LAG_S + FADE_S / 2 - RELOAD_LAG_S, switch_apps).start()
             # DMS picks the new theme file up ~0.5 s later (that's when the shell's glide starts) and Hyprland
             # reloads its config with it, which would reset a fade already under way: start the borders then.
             time.sleep(DMS_LAG_S)
