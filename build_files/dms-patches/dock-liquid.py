@@ -145,18 +145,22 @@ BOUNCE = '''
     function obBounce() {
         if (Theme.springMotionDisabled || (root.dockApps?.barHosted ?? false))
             return;
-        obLaunchBounce.loops = obRunning ? 1 : 3;
+        obLaunchBounce.obStopAfterHop = obRunning;
         obLaunchBounce.restart();
     }
-    onObRunningChanged: if (obRunning && obLaunchBounce.running) obLaunchBounce.loops = 1
+    // stop after the current hop once the window is up (changing loops on a running animation is not reliable)
+    onObRunningChanged: if (obRunning && obLaunchBounce.running) obLaunchBounce.obStopAfterHop = true
     SequentialAnimation {
         id: obLaunchBounce
+        property bool obStopAfterHop: false
+        loops: 3
         onStopped: root.obLaunchY = 0
         NumberAnimation { target: root; property: "obLaunchY"; to: -root.actualIconSize * 0.38; duration: 230; easing.type: Easing.OutQuad }
         NumberAnimation { target: root; property: "obLaunchY"; to: 0; duration: 230; easing.type: Easing.InQuad }
         NumberAnimation { target: root; property: "obLaunchY"; to: -root.actualIconSize * 0.1; duration: 110; easing.type: Easing.OutQuad }
         NumberAnimation { target: root; property: "obLaunchY"; to: 0; duration: 110; easing.type: Easing.InQuad }
         PauseAnimation { duration: 180 }
+        ScriptAction { script: if (obLaunchBounce.obStopAfterHop) obLaunchBounce.stop() }
     }
 
     readonly property real hoverAnimOffset: hoverBounce.offset

@@ -31,7 +31,7 @@ done
 
 left="$(windows)"
 if [[ -n "$left" ]]; then
-  apps="$(cut -f2 <<<"$left" | sort -u | paste -sd ', ')"
+  apps="$(cut -f2 <<<"$left" | sort -u | paste -sd ',' | sed 's/,/, /g')"
   say "$( [[ $action == reboot ]] && echo Restart || echo Shutdown ) cancelled" "Still open (probably asking to save): $apps. Deal with it, then try again."
   exit 1
 fi

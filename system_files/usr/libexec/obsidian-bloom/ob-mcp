@@ -704,7 +704,8 @@ def t_android(args):
     else:
         raise ToolError("action must be screenshot, install, uninstall, push, pull, tap, text or shell")
     shown = " ".join(cmd[1:])
-    ok, res = gated(f"Run on your phone:\n{shown}",
+    safe = shown.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")   # notifications may render markup
+    ok, res = gated(f"Run on your phone:\n{safe}",
                     lambda: text(f"$ adb {shown}\n" + run(cmd, timeout=300)[1].strip()[-6000:]))
     return res, ok
 
@@ -720,8 +721,8 @@ def approve(title, fields, pkexec=False):
     for k in ROOT_FIELDS:
         env["OB_APPROVE_" + k.upper()] = fields[k]
     try:
-        p = subprocess.run(["qs", "-p", APPROVE_DIR], env=env, capture_output=True, timeout=75)
-        return p.returncode == 0
+        p = subprocess.run(["qs", "-p", APPROVE_DIR], env=env, capture_output=True, text=True, timeout=75)
+        return p.returncode == 0 and "OB_APPROVE_ALLOW" in p.stdout   # both: exit code and an explicit token
     except (subprocess.TimeoutExpired, FileNotFoundError):
         return False
 
@@ -737,10 +738,14 @@ def root_fields(args):
 
 
 # bootc/rpm-ostree image switching, disks, boot chain, firmware: the owner runs these himself
+# A convenience filter, not a sandbox (encoding tricks get past any regex): the real gates are the dialog + password.
 ROOT_REFUSE = re.compile(
-    r"\b(bootc|rpm-ostree\s+(rebase|rollback|reset|deploy|kargs|override|initramfs|uninstall|install)|ostree\s+admin|"
-    r"mkfs(\.\w+)?|wipefs|dd|parted|fdisk|sfdisk|sgdisk|gdisk|cfdisk|blkdiscard|cryptsetup|lvremove|vgremove|pvremove|"
-    r"mokutil|sbctl|efibootmgr|grub2?-\w+|kernel-install|dracut|fwupdmgr|flashrom|bootctl)\b")
+    r"(?<![\w.-])(bootc\s+(switch|rollback|install|upgrade|edit|usr-overlay)|"
+    r"rpm-ostree\b.*\b(rebase|rollback|reset|deploy|kargs|override|initramfs|uninstall|install|upgrade|cancel)|"
+    r"ostree\s+admin|mkfs(\.\w+)?|wipefs|dd|parted|fdisk|sfdisk|sgdisk|gdisk|cfdisk|blkdiscard|cryptsetup|"
+    r"lvremove|vgremove|pvremove|mokutil|sbctl|efibootmgr|grub2?-\w+|grubby|bootupctl|kernel-install|dracut|"
+    r"fwupdmgr|flashrom|bootctl|reboot|poweroff|halt|shutdown|kexec|init\s+[06]|"
+    r"systemctl\s+(\S+\s+)*(reboot|poweroff|halt|kexec|soft-reboot|hibernate|suspend))(?![\w.-])")
 
 
 def t_root_command(args):
@@ -751,8 +756,8 @@ def t_root_command(args):
     if not approve("Claude asks to run a command as root on this PC", f, pkexec=True):
         return text("Denied (or no answer within 60 s). Nothing ran."), False
     code, out = run(["pkexec", "/bin/sh", "-c", f["command"]], timeout=600)
-    if code in (126, 127) and not out.strip():
-        return text("The password prompt was cancelled or failed. Nothing ran."), False
+    if code in (126, 127) and (not out.strip() or re.search(r"(?i)not authorized|dismissed|authentication|cannot run", out)):
+        return text(f"The password prompt was cancelled or failed (pkexec exit {code}). Nothing ran."), False
     return text(f"$ {f['command']}\nexit {code}\n{out.strip()[-8000:]}"), True
 
 
@@ -936,7 +941,8 @@ def parent_allowed():
         argv = Path(f"/proc/{pp}/cmdline").read_bytes().split(b"\0")
     except OSError:
         return False, "?"
-    if exe.startswith(str(HOME / ".local/share/claude/versions") + "/") or exe == "/usr/libexec/flatpak-session-helper":
+    versions = os.path.realpath(HOME / ".local/share/claude/versions") + "/"   # /home -> /var/home on Atomic Fedora
+    if exe.startswith(versions) or exe == "/usr/libexec/flatpak-session-helper":
         return True, exe
     if os.path.basename(exe).startswith("node") and any(b"@anthropic-ai/claude-code" in a for a in argv[1:3]):
         return True, exe

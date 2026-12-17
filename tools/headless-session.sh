@@ -63,6 +63,7 @@ s += '\nhl.monitor({ output = "WAYLAND-1", mode = "1920x1080", position = "0x0",
 open(dst, "w").write(s)
 EOF
     ver=$(grep -oE '^[0-9]+\.[0-9]+' "$DMS/VERSION" 2>/dev/null || true); [ -n "$ver" ] && touch "$T/.config/dms/.changelog-$ver"
+    rm -f "$SIGF"   # never fall back to a previous (dead or other) instance
     before=$(ls "$RT/hypr" 2>/dev/null | sort)
     setsid -f dbus-run-session -- env -i HOME="$T" USER="$USER" LOGNAME="$USER" LANG="${LANG:-en_US.UTF-8}" \
         PATH="/usr/local/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY="$(cat "$PSOCKF")" \

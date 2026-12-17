@@ -25,6 +25,7 @@ ShellRoot {
     function decide(allow) {
         if (decided) return;
         decided = true;
+        if (allow) console.info("OB_APPROVE_ALLOW");   // ob-mcp checks this token AND the exit code
         Qt.callLater(() => Qt.exit(allow ? 0 : 1));
     }
 
@@ -53,6 +54,7 @@ ShellRoot {
 
             Text {
                 text: root.title
+                textFormat: Text.PlainText
                 color: "#f1e9ff"; font.pixelSize: 20; font.weight: Font.DemiBold; font.family: "Inter"
                 wrapMode: Text.Wrap; Layout.fillWidth: true
             }
@@ -86,6 +88,7 @@ ShellRoot {
                                     anchors.fill: parent; anchors.margins: 8
                                     text: modelData.value || "(missing)"
                                     readOnly: true; selectByMouse: true
+                                    textFormat: TextEdit.PlainText   // never render a command as rich text
                                     wrapMode: TextEdit.WrapAnywhere
                                     color: modelData.value ? "#ece6f5" : "#ff6b6b"
                                     font.pixelSize: modelData.mono ? 13 : 14
