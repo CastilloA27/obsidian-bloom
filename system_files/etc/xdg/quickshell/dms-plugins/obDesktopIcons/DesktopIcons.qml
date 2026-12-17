@@ -19,7 +19,12 @@ DesktopPluginComponent {
 
     minWidth: 110
     minHeight: 110
-    property bool acceptsKeyboardFocus: true   // read by DMS: gives the widget keyboard focus on click (rename, Delete, F2)
+    // Read by DMS: OnDemand keyboard focus on click (rename, Delete, F2). Only while the pointer is on the icons
+    // (or a rename / the menu is open): Hyprland keeps showing the previous window as active while a layer holds
+    // the keyboard, and clicking that window again did NOT take the keyboard back (typing went nowhere until
+    // Alt-Tab). Dropping the request as the pointer leaves makes Hyprland return focus to the window at once.
+    readonly property bool acceptsKeyboardFocus: obPointer.hovered || renaming !== "" || pendingRename !== "" || menu.visible
+    HoverHandler { id: obPointer }
 
     readonly property string desktopDir: (Quickshell.env("XDG_DESKTOP_DIR") || (Quickshell.env("HOME") + "/Desktop"))
     readonly property int cell: 96

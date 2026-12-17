@@ -38,9 +38,10 @@ start)
         echo ob-headless-0 > "$PSOCKF"
         parent_up || { echo "headless KWin did not start; see $BASE/parent.log" >&2; exit 1; }
     fi
-    rm -rf "$T"; mkdir -p "$T/.config/dms" "$T/.local/state/dms" "$T/.config/hypr" "$BASE"
+    rm -rf "$T"; mkdir -p "$T/.config/dms" "$T/.local/state/dms" "$T/.config/hypr" "$T/Desktop" "$BASE"
     cp "$REPO/system_files/usr/share/obsidian-bloom/dms/"{settings,plugin_settings}.json "$T/.config/dms/"
     cp "$REPO/system_files/usr/share/obsidian-bloom/dms/session.json" "$T/.local/state/dms/"
+    sed -i 's/"DP-2"/"WAYLAND-1"/g' "$T/.config/dms/settings.json"   # the test screen stands in for the Acer
     # the repo's DMS plugins (bulge, desktop icons, …) as user plugins, so they win over the installed copies
     mkdir -p "$T/.config/dms/plugins"; cp -a "$REPO/system_files/etc/xdg/quickshell/dms-plugins/." "$T/.config/dms/plugins/"
     # repo's Hyprland config, with the session-start block cut down to "start DMS"
@@ -51,6 +52,10 @@ s = open(src).read()
 a = s.index('hl.on("hyprland.start", function()')
 b = s.index("end)", a) + 4
 s = s[:a] + f'hl.on("hyprland.start", function()\n    hl.exec_cmd("dms run -c {dms}")\nend)' + s[b:]
+# load the REPO's Lua modules (glue, maximize, effects, …) and theme colours, not the installed image's
+import glob, os
+repo_share = os.path.dirname(os.path.dirname(src))            # …/system_files/usr/share/obsidian-bloom
+s = s.replace('"/usr/share/obsidian-bloom/', '"' + repo_share + '/')
 s += '\nhl.monitor({ output = "WAYLAND-1", mode = "1920x1080", position = "0x0", scale = 1 }) -- test screen = the Acer\n'
 open(dst, "w").write(s)
 EOF
