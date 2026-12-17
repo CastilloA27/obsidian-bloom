@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Obsidian Bloom dock (SPEC #3, owner's picks 2026-12-16): liquid reveal + glowing running dots + launch bounce.
 
-- Liquid neck: while the bottom dock is shown, a waisted neck joins the dock body to the screen edge where the bulge
-  sits, so bulge + neck + dock read as one liquid shape. It grows out with the reveal (spring, slight overshoot) and
-  pinches off as the dock drops away (melts back). Drawn behind the body in the dock's own surface, same colour.
+- Grow from the bulge: the dock scales up out of the bottom centre (OutBack) instead of popping in at full size, and
+  shrinks back into it when hiding; the bulge plugin shrinks at the same time (it "pours" into the dock).
+- Liquid bridge: during that motion only, a thin waisted bridge joins dock and bulge, then pinches off like a drop.
+  (v1 kept a wide neck under the dock at rest + a swelling bulge: the owner found the result ugly, 2026-12-16.)
 - Running dots glow in the accent colour (focused = full, others softer).
 - Launch bounce: clicking an app that isn't running bounces its icon until its window shows up (max 3 hops).
 Glass body + purple rim are DMS settings (transparency, border primary) + a Hyprland blur rule on `dms:dock`.
@@ -29,22 +30,27 @@ NECK = r'''                // ---- Obsidian Bloom: liquid neck between the scree
                     id: obNeck
                     readonly property bool obOn: !dock.isVertical && dock.config.position === SettingsData.Position.Bottom
                         && dock.hasApps && !usesConnectedFrameChrome
-                    property real ob_amount: dock.reveal ? 1 : 0
-                    Behavior on ob_amount {
-                        NumberAnimation {
-                            duration: obNeck.ob_amount < 0.5 ? 350 : 250
-                            easing.type: dock.reveal ? Easing.OutBack : Easing.InQuad
-                            easing.overshoot: 1.4
-                        }
+                    // a thin bridge that only lives while the dock rises out of / sinks into the bulge: it stretches,
+                    // then pinches off like a separating drop (at rest the dock floats clean above the bulge)
+                    property real ob_amount: 0
+                    Connections {
+                        target: dock
+                        function onRevealChanged() { if (obNeck.obOn && Theme.shortDuration > 0) obBridge.restart() }
+                    }
+                    SequentialAnimation {
+                        id: obBridge
+                        NumberAnimation { target: obNeck; property: "ob_amount"; from: 0; to: 1; duration: 140; easing.type: Easing.OutQuad }
+                        PauseAnimation { duration: 70 }
+                        NumberAnimation { target: obNeck; property: "ob_amount"; to: 0; duration: 320; easing.type: Easing.InOutCubic }
                     }
                     // the screen edge in this (sliding) container's coordinates
                     readonly property real ob_edge: dockContainer.height - dockSlide.y
                     readonly property real ob_top: dockBackground.y + dockBackground.height
                     readonly property real ob_gap: ob_edge - ob_top
                     readonly property real ob_cx: dockBackground.x + dockBackground.width / 2
-                    readonly property real ob_tw: Math.max(0, Math.min(dockBackground.width / 2 - dock.surfaceRadius, 110)) * Math.min(1, ob_amount)
-                    readonly property real ob_bw: 74 * ob_amount
-                    readonly property real ob_waist: 0.42
+                    readonly property real ob_tw: Math.max(0, Math.min(dockBackground.width / 2 - dock.surfaceRadius, 40)) * ob_amount
+                    readonly property real ob_bw: 34 * ob_amount
+                    readonly property real ob_waist: 0.2
                     visible: obOn && ob_gap > 0.5 && ob_amount > 0.02
                     anchors.fill: parent
                     preferredRendererType: Shape.CurveRenderer
@@ -91,8 +97,24 @@ NECK = r'''                // ---- Obsidian Bloom: liquid neck between the scree
                     id: dockBackground
 '''
 
+GROW = '''                id: dockContainer
+                // Obsidian Bloom: the dock grows out of the bulge (bottom centre) with a soft overshoot instead of
+                // arriving at full size; hiding shrinks it back down into the bulge
+                property real obGrow: dock.reveal ? 1 : 0.3
+                Behavior on obGrow {
+                    NumberAnimation {
+                        duration: dock.reveal ? 420 : 200
+                        easing.type: dock.reveal ? Easing.OutBack : Easing.InCubic
+                        easing.overshoot: 1.3
+                    }
+                }
+                scale: (!dock.isVertical && dock.config.position === SettingsData.Position.Bottom && Theme.shortDuration > 0) ? obGrow : 1
+                transformOrigin: Item.Bottom
+'''
+
 patch("Modules/Dock/DockBody.qml", [
     ("                Item {\n                    id: dockBackground\n", NECK, 1),
+    ("                id: dockContainer\n", GROW, 1),
 ])
 # Shape lives in QtQuick.Shapes
 p = f"{root}/Modules/Dock/DockBody.qml"
@@ -149,5 +171,24 @@ patch("Modules/Dock/DockAppButton.qml", [
      "                root.obBounce();\n                SessionService.launchDesktopEntry(pinnedEntry);\n", 1),
     ("        SessionService.launchDesktopEntry(desktopEntry);\n    }\n",
      "        root.obBounce();\n        SessionService.launchDesktopEntry(desktopEntry);\n    }\n", 1),
+])
+# Obsidian Bloom: publish "dock shown" per screen even without the connected frame (DMS only publishes its surface
+# lease when the frame is on), so the bulge plugin can pour itself into the dock as it rises
+patch("Common/ConnectedModeState.qml", [
+    ("    property var dockRetractRequests: ({})\n",
+     "    property var dockRetractRequests: ({})\n    property var obDockShown: ({})   // Obsidian Bloom: screenName -> dock revealed\n", 1),
+])
+patch("Modules/Dock/DockBody.qml", [
+    ("    readonly property string _dockScreenName: dock.modelData ? dock.modelData.name : (dock.screen ? dock.screen.name : \"\")\n",
+     "    readonly property string _dockScreenName: dock.modelData ? dock.modelData.name : (dock.screen ? dock.screen.name : \"\")\n"
+     "    readonly property bool obShownFlag: dock.reveal && dock.hasApps && (hostWindow?.visible ?? true)\n"
+     "    function obPublishShown() {\n"
+     "        if (!dock._dockScreenName) return;\n"
+     "        const m = Object.assign({}, ConnectedModeState.obDockShown); m[dock._dockScreenName] = dock.obShownFlag;\n"
+     "        ConnectedModeState.obDockShown = m;\n"
+     "    }\n"
+     "    onObShownFlagChanged: obPublishShown()\n", 1),
+    ("    on_DockScreenNameChanged: dockChromeSync.schedule()\n",
+     "    on_DockScreenNameChanged: { dockChromeSync.schedule(); dock.obPublishShown(); }\n", 1),
 ])
 print("dock liquid patch applied")

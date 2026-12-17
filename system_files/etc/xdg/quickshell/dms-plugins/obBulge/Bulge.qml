@@ -5,7 +5,7 @@ import qs.Common
 import qs.Modules.Plugins
 
 // The bulge: a soft bump growing out of the bottom frame edge, glowing faintly (7 s breathing),
-// where the auto-hidden dock waits. When DMS reveals the dock it swells and melts into it;
+// where the auto-hidden dock waits. When DMS reveals the dock it pours itself into it (shrinks as the dock grows out);
 // when the dock hides it settles back. Click-through, so the dock's own edge trigger still works.
 // Shows on the main monitor (DP-2); falls back to the first screen if no output has that name.
 PluginComponent {
@@ -41,8 +41,11 @@ PluginComponent {
             color: "transparent"
             mask: Region {}   // never takes input
 
-            // Dock state as the dock publishes it (it does with or without the frame)
+            // Dock state: the image's dock patch publishes obDockShown (stock DMS only publishes surface descriptors
+            // when the connected frame is on); the descriptor check covers that frame mode / an unpatched DMS
             readonly property bool dockShown: {
+                const own = ConnectedModeState.obDockShown;
+                if (own && own[win.modelData.name] !== undefined) return own[win.modelData.name];
                 ConnectedModeState.surfaceDescriptors;   // re-evaluate when any surface changes
                 return ConnectedModeState.surfaceDescriptorsOfKind(win.modelData.name, "dock").some(d => d && d.phase && d.phase !== "hidden");
             }
@@ -89,11 +92,12 @@ PluginComponent {
                 anchors.bottom: parent.bottom
                 transformOrigin: Item.Bottom
 
-                // Hidden dock: resting bulge. Dock revealed: swell up, then fade into the dock.
+                // Hidden dock: resting bulge. Dock revealed: the bulge pours itself into the dock (shrinks + fades)
+                // while the dock grows out of it (dock-liquid.py); hiding refills it with a small springy splash.
                 scale: 1
                 opacity: win.dockShown ? 0 : 1
-                property real swell: win.dockShown ? 1.9 : 1
-                transform: Scale { origin.x: bump.width / 2; origin.y: bump.height; yScale: bump.swell; xScale: 1 + (bump.swell - 1) * 0.25 }
+                property real swell: win.dockShown ? 0.35 : 1
+                transform: Scale { origin.x: bump.width / 2; origin.y: bump.height; yScale: bump.swell; xScale: 1 - (1 - bump.swell) * 0.45 }
                 Behavior on swell {
                     SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.005; duration: win.dockShown ? root.tIn : root.tOut }
                 }

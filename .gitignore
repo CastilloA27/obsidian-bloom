@@ -15,3 +15,6 @@ __pycache__/
 
 # Private working log (kept on the PC, never published)
 PROGRESS.md
+
+# Local review captures (show the owner's desktop; never published)
+previews/
