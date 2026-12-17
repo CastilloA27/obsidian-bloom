@@ -56,6 +56,7 @@ s = s[:a] + f'hl.on("hyprland.start", function()\n    hl.exec_cmd("dms run -c {d
 import glob, os
 repo_share = os.path.dirname(os.path.dirname(src))            # …/system_files/usr/share/obsidian-bloom
 s = s.replace('"/usr/share/obsidian-bloom/', '"' + repo_share + '/')
+s += '\nhl.config({ misc = { disable_watchdog_warning = true } })   -- the test runs Hyprland without start-hyprland\n'
 s += '\nhl.monitor({ output = "WAYLAND-1", mode = "1920x1080", position = "0x0", scale = 1 }) -- test screen = the Acer\n'
 open(dst, "w").write(s)
 EOF

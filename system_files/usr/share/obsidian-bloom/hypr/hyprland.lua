@@ -162,6 +162,9 @@ hl.config({
         background_color = "rgb(000000)",
         focus_on_activate = true,
         vrr = 3,               -- adaptive sync for full-screen games
+        -- The session sets XDG_CURRENT_DESKTOP=Hyprland:Obsidian on purpose (obsidian-bloom-session); without this
+        -- Hyprland showed "your XDG_CURRENT_DESKTOP seems to be managed externally" at every login (owner, 12-16)
+        disable_xdg_env_checks = true,
     },
 
     ecosystem = {
