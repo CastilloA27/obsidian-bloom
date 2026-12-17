@@ -23,11 +23,30 @@ end
 ------------------------------------------------------------------
 local MIN_WS = "special:minimized"
 
-hl.on("window.minimize", function(w, minimized)
+-- Genie warp (plugins/genie): the window pours into the dock bulge, then is hidden.
+-- Skipped in Game Mode (animations off) or if the plugin isn't loaded; then it just hides.
+local function genie()
+    return hl.plugin.genie and read_state("gamemode", "off") ~= "on" and hl.plugin.genie or nil
+end
+
+local function hide(w)
+    pcall(function() hl.dispatch(hl.dsp.window.move({ workspace = MIN_WS, follow = false, window = w })) end)
+end
+
+-- One path for every minimize: app/dock requests (window.minimize) and the title-bar button
+function OB.minimize(w)
+    w = w or hl.get_active_window()
     if not w then return end
-    if minimized then
-        hl.dispatch(hl.dsp.window.move({ workspace = MIN_WS, follow = false, window = w }))
+    local g = genie()
+    if g and g.minimize(w) then
+        hl.timer(function() hide(w) end, { timeout = 330, type = "oneshot" })
+    else
+        hide(w)
     end
+end
+
+hl.on("window.minimize", function(w, minimized)
+    if w and minimized then OB.minimize(w) end
 end)
 
 -- Activating a minimized window (dock click, Alt-Tab, notification) brings it back
@@ -35,6 +54,8 @@ hl.on("window.active", function(w)
     if not w then return end
     local ws = w.workspace
     if ws and ws.special and ws.name == MIN_WS then
+        local g = genie()
+        if g then g.restore(w) end -- starts the reverse warp before the window reappears
         hl.dispatch(hl.dsp.window.move({ workspace = hl.get_active_workspace(), follow = true, window = w }))
     end
     -- Floating desktop: the clicked/focused window comes to the front
@@ -47,9 +68,23 @@ end)
 hl.window_rule({ name = "ob-center", match = { float = true }, center = true })
 
 ------------------------------------------------------------------
--- Game Mode: one toggle turns off blur, shadows, animations, dimming, notifications
+-- Game Mode: one toggle turns off blur, shadows, animations, dimming, notifications.
+-- Turns itself on when a game goes fullscreen and off when the last one closes
+-- (only if it was the one that turned it on). Game Mode and Study Mode exclude each other.
 ------------------------------------------------------------------
-function OB.set_game_mode(on)
+_G.OB = OB -- reachable from `hyprctl eval` (control-center tiles, scripts)
+local function notify(title, body, icon)
+    hl.exec_cmd("notify-send -a 'Obsidian Bloom' -i " .. (icon or "dialog-information") .. " '" .. title .. "' '" .. (body or "") .. "'")
+end
+local st = "'" .. STATE .. "'"
+
+function OB.set_game_mode(on, auto)
+    local was = read_state("gamemode", "off") == "on"
+    if on == was then return end -- explicit state, never a blind toggle (keeps DND/wallpaper in sync)
+    if on and read_state("studymode", "off") == "on" then
+        if auto then return end -- a game can't start in Study Mode anyway; don't fight it
+        OB.set_study_mode(false)
+    end
     hl.config({
         animations = { enabled = not on },
         decoration = {
@@ -58,10 +93,13 @@ function OB.set_game_mode(on)
             dim_inactive = not on,
         },
     })
+    if on then hl.config({ decoration = { glow = { enabled = false } } }) end
     write_state("gamemode", on and "on" or "off")
+    write_state("gamemode-auto", (on and auto) and "yes" or "no")
+    -- back from Game Mode: effects exactly as their switches say (effects.lua)
+    if not on and OB.effects_apply then OB.effects_apply() end
     -- Do Not Disturb and the wallpaper are restored exactly as they were: if DND was already on,
     -- Game Mode leaves it on when it ends; the wallpaper path is saved before it's cleared.
-    local st = "'" .. STATE .. "'"
     if on then
         hl.exec_cmd("sh -c 'cd " .. st .. " && if [ \"$(dms ipc call notifications getDoNotDisturb)\" = false ]; then dms ipc call notifications enableDoNotDisturbIndefinitely && touch gm-dnd; fi; " ..
             "dms ipc call wallpaper get > gm-wallpaper; dms ipc call wallpaper clear'")
@@ -73,7 +111,83 @@ end
 function OB.toggle_game_mode()
     OB.set_game_mode(read_state("gamemode", "off") ~= "on")
 end
-if read_state("gamemode", "off") == "on" then write_state("gamemode", "off") end -- never start a session in Game Mode
+-- never start a session in Game Mode or Study Mode
+if read_state("gamemode", "off") == "on" then write_state("gamemode", "off") end
+if read_state("studymode", "off") == "on" then write_state("studymode", "off") end
+
+-- Games: Steam/Proton (steam_app_*), gamescope, and Wine/Proton games from Heroic (class *.exe)
+local function is_game(w)
+    local c = string.lower(w.class or w.initial_class or "")
+    return c:find("^steam_app_") or c:find("^gamescope") or c:find("%.exe$") or c:find("fortnite")
+end
+local function is_fullscreen(w) return ((w.fullscreen or 0) & 2) ~= 0 end
+local fs_games = {} -- address -> true for fullscreen games
+local function auto_check()
+    if next(fs_games) then
+        OB.set_game_mode(true, true)
+    elseif read_state("gamemode-auto", "no") == "yes" then
+        OB.set_game_mode(false)
+    end
+end
+local function track(w)
+    if not w or not w.address then return end
+    if is_game(w) and is_fullscreen(w) then fs_games[w.address] = true else fs_games[w.address] = nil end
+    auto_check()
+end
+hl.on("window.open", track)
+hl.on("window.fullscreen", track)
+hl.on("window.close", function(w)
+    if w and w.address and fs_games[w.address] then fs_games[w.address] = nil; auto_check() end
+end)
+
+------------------------------------------------------------------
+-- Study Mode: DND on, Games shelf empty, game launchers and games closed on sight,
+-- instant replay paused. Off again restores DND exactly as it was.
+------------------------------------------------------------------
+local BLOCKED = { "^steam$", "^steam_app_", "^gamescope", "heroic", "lutris", "epicgameslauncher", "legendary", "%.exe$", "fortnite" }
+local function is_blocked(w)
+    local c = string.lower(w.class or w.initial_class or "")
+    for _, pat in ipairs(BLOCKED) do if c:find(pat) then return true end end
+    return false
+end
+local function close_blocked(w)
+    if w and w.address and read_state("studymode", "off") == "on" and is_blocked(w) then
+        hl.dispatch(hl.dsp.window.close({ window = "address:" .. w.address }))
+        return true
+    end
+end
+-- A close request sent during the open event itself is ignored by some apps, so wait a moment
+hl.on("window.open", function(w)
+    if not (w and w.address and read_state("studymode", "off") == "on" and is_blocked(w)) then return end
+    local addr = w.address
+    hl.timer(function()
+        for _, x in ipairs(hl.get_windows() or {}) do
+            if x.address == addr and close_blocked(x) then
+                notify("Study Mode is on", "Games are blocked until you turn it off (Super+Shift+F).", "school")
+            end
+        end
+    end, { timeout = 400, type = "oneshot" })
+end)
+
+function OB.set_study_mode(on)
+    local was = read_state("studymode", "off") == "on"
+    if on == was then return end
+    if on then OB.set_game_mode(false) end
+    write_state("studymode", on and "on" or "off")
+    if on then
+        hl.exec_cmd("sh -c 'cd " .. st .. " && if [ \"$(dms ipc call notifications getDoNotDisturb)\" = false ]; then dms ipc call notifications enableDoNotDisturbIndefinitely && touch sm-dnd; fi; " ..
+            "/usr/libexec/obsidian-bloom/replay stop'")
+        for _, w in ipairs(hl.get_windows() or {}) do close_blocked(w) end
+        notify("Study Mode on", "Notifications muted, games blocked, instant replay paused.", "school")
+    else
+        hl.exec_cmd("sh -c 'cd " .. st .. " && if [ -e sm-dnd ]; then dms ipc call notifications disableDoNotDisturb; rm -f sm-dnd; fi; " ..
+            "/usr/libexec/obsidian-bloom/replay start'")
+        notify("Study Mode off", "Everything is back as it was.", "school")
+    end
+end
+function OB.toggle_study_mode()
+    OB.set_study_mode(read_state("studymode", "off") ~= "on")
+end
 
 ------------------------------------------------------------------
 -- Day / night: manual toggle; swaps Hyprland colors, DMS, GTK and kitty together
@@ -81,13 +195,17 @@ if read_state("gamemode", "off") == "on" then write_state("gamemode", "off") end
 function OB.set_mode(mode)
     write_state("mode", mode)
     dofile("/usr/share/obsidian-bloom/themes/" .. mode .. "/hypr-colors.lua")
+    if OB.effects_apply then OB.effects_apply() end -- the theme reset bar/glow colours; effects pick the mode's
     local dark = mode == "night"
     hl.exec_cmd("dms ipc call theme " .. (dark and "dark" or "light"))
     hl.exec_cmd("gsettings set org.gnome.desktop.interface color-scheme " .. (dark and "prefer-dark" or "default"))
     hl.exec_cmd("/usr/libexec/obsidian-bloom/apply-mode " .. mode)
+    hl.exec_cmd("sh -c 'sleep 0.3; /usr/libexec/obsidian-bloom/gtk-session'")  -- GTK icons follow the mode
+    hl.exec_cmd("/usr/libexec/obsidian-bloom/mode-wallpaper " .. mode)  -- day/night wallpaper pair
 end
 function OB.toggle_mode()
-    OB.set_mode(read_state("mode", "night") == "night" and "day" or "night")
+    -- Animated: the obDayNight DMS plugin freezes the screens, calls OB.set_mode underneath, then reveals
+    hl.exec_cmd("/usr/libexec/obsidian-bloom/mode-swap toggle")
 end
 
 ------------------------------------------------------------------
@@ -106,8 +224,7 @@ end)
 ------------------------------------------------------------------
 -- Keys for the glue
 ------------------------------------------------------------------
-hl.bind("SUPER + G",         function() OB.toggle_game_mode() end)
-hl.bind("SUPER + SHIFT + D", function() OB.toggle_mode() end)
+-- (keys for these live in hyprland.lua, with descriptions, so the Super+/ cheat sheet lists them)
 -- Keyboard snapping (Windows-style): Super+Left/Right = half of the screen, same gaps as snap-assist
 local function snap_half(side)
     local w = hl.get_active_window()
@@ -126,25 +243,49 @@ local function snap_half(side)
     if w.fullscreen and w.fullscreen ~= 0 then
         hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "unset", window = target }))
     end
+    if OB.unmark_maximized then OB.unmark_maximized(target) end
     hl.dispatch(hl.dsp.window.resize({ x = half, y = math.floor(ah), window = target }))
     hl.dispatch(hl.dsp.window.move({ x = math.floor(x), y = math.floor(ay), window = target }))
 end
-hl.bind("SUPER + left",  function() snap_half("left") end)
-hl.bind("SUPER + right", function() snap_half("right") end)
+OB.snap_half = snap_half
 
 -- Alt+Tab / Alt+Shift+Tab: next/previous window, raised to the front (Hyprland has no switcher UI yet)
-hl.bind("ALT + TAB", function()
-    hl.dispatch(hl.dsp.window.cycle_next({ next = true }))
+-- Alt+Tab / Alt+Shift+Tab, Windows-style: most recently used window first, across all monitors
+-- (each monitor is its own workspace, so Hyprland's per-workspace cycle found nothing to switch to).
+-- Pressing Tab again within a moment keeps walking back through the same snapshot, like holding Alt.
+local switcher = { list = nil, idx = 0, gen = 0 }
+local function switch_window(step)
+    if not switcher.list then
+        local wins = {}
+        for _, x in ipairs(hl.get_windows() or {}) do
+            local ws = x.workspace
+            local usable = ws and (not ws.special or ws.name == MIN_WS)
+            if x.mapped and usable and x.class ~= "" then table.insert(wins, x) end
+        end
+        table.sort(wins, function(a, b) return (a.focus_history_id or 99) < (b.focus_history_id or 99) end)
+        switcher.list, switcher.idx = wins, 0
+    end
+    local n = #switcher.list
+    if n < 2 then switcher.list = nil; return end
+    switcher.idx = (switcher.idx + step) % n
+    local w = switcher.list[switcher.idx + 1]
+    hl.dispatch(hl.dsp.focus({ window = w }))  -- a minimized window comes back via window.active
     hl.dispatch(hl.dsp.window.bring_to_top())
-end)
-hl.bind("ALT + SHIFT + TAB", function()
-    hl.dispatch(hl.dsp.window.cycle_next({ next = false }))
-    hl.dispatch(hl.dsp.window.bring_to_top())
-end)
+    switcher.gen = switcher.gen + 1
+    local gen = switcher.gen
+    hl.timer(function() if switcher.gen == gen then switcher.list = nil end end, { timeout = 900, type = "oneshot" })
+end
+OB.switch_window = switch_window
 
-hl.bind("SUPER + down", function()
+-- Super+Down, Windows-style: a maximized window is restored first, otherwise it minimizes (with the genie)
+function OB.super_down()
     local w = hl.get_active_window()
-    if w then hl.dispatch(hl.dsp.window.move({ workspace = MIN_WS, follow = false, window = w })) end
-end)
+    if not w then return end
+    if OB.is_maximized and OB.is_maximized(w) then
+        OB.maximize(w, "unset")
+    else
+        OB.minimize(w)
+    end
+end
 
 return OB

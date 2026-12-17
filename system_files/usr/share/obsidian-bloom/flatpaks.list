@@ -1,0 +1,6 @@
+# Obsidian Bloom app set, installed per user from Flathub at login (in the background, once).
+# Apps already installed (system or user) are skipped. Remove one later in Bazaar as usual.
+com.dec05eba.gpu_screen_recorder   # Instant replay + recording (Alt+F10 / Alt+F9)
+org.onlyoffice.desktopeditors      # Office suite (Word/Excel/PowerPoint files)
+org.gnome.World.PikaBackup         # Backups of /home
+dev.vencord.Vesktop                # Discord with working Wayland screen share

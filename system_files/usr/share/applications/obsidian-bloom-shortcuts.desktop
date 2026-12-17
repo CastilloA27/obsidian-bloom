@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Keyboard Shortcuts
+GenericName=Shortcut cheat sheet
+Comment=Every Obsidian Bloom keyboard shortcut (Super + /)
+Icon=preferences-desktop-keyboard-shortcuts
+Exec=dms ipc call keybinds toggleWithPath hyprland /usr/share/obsidian-bloom/hypr
+Terminal=false
+Categories=Settings;
+Keywords=keys;keybinds;hotkeys;cheat;sheet;help;
+OnlyShowIn=Hyprland;
+NoDisplay=false

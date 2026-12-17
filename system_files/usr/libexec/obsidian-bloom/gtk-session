@@ -1,0 +1,28 @@
+#!/bin/bash
+# Obsidian Bloom session: apps must not draw their own minimize/maximize/close (Firefox, Chromium/Electron
+# apps and GTK headerbars read the GTK button layout); the title-bar pill provides them. Plasma writes its
+# own layout back when it starts, so each session sets its own value at login.
+gsettings set org.gnome.desktop.wm.preferences button-layout ':' 2>/dev/null
+for f in "${XDG_CONFIG_HOME:-$HOME/.config}"/gtk-3.0/settings.ini "${XDG_CONFIG_HOME:-$HOME/.config}"/gtk-4.0/settings.ini; do
+    [ -f "$f" ] || continue
+    if grep -q '^gtk-decoration-layout=' "$f"; then
+        sed -i 's/^gtk-decoration-layout=.*/gtk-decoration-layout=:/' "$f"
+    else
+        sed -i '/^\[Settings\]/a gtk-decoration-layout=:' "$f"
+    fi
+done
+
+# Icons: Papirus (Dark at night) like the Qt side (apply-mode/qt6ct). Plasma's kded "gtkconfig" sets Breeze;
+# kded-guard stops it in this session and calls this script again.
+mode=$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom/mode" 2>/dev/null || echo night)
+icons=Papirus
+[[ $mode == night && -d /usr/share/icons/Papirus-Dark ]] && icons=Papirus-Dark
+gsettings set org.gnome.desktop.interface icon-theme "$icons" 2>/dev/null
+for f in "${XDG_CONFIG_HOME:-$HOME/.config}"/gtk-3.0/settings.ini "${XDG_CONFIG_HOME:-$HOME/.config}"/gtk-4.0/settings.ini; do
+    [ -f "$f" ] || continue
+    if grep -q '^gtk-icon-theme-name=' "$f"; then
+        sed -i "s/^gtk-icon-theme-name=.*/gtk-icon-theme-name=$icons/" "$f"
+    else
+        sed -i "/^\[Settings\]/a gtk-icon-theme-name=$icons" "$f"
+    fi
+done

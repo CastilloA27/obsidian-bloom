@@ -19,8 +19,18 @@ dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
 # Bazzite ships Terra's Mesa and excludes Fedora's; take the -devel packages from terra-mesa,
 # pinned to the exact Mesa version already in the base (build stage only, never shipped)
 MESA_VR=$(rpm -q --qf '%{version}-%{release}\n' mesa-libgbm.x86_64 | head -1)
+# Terra drops old builds once a newer Mesa lands while the base image can lag behind (weekly build failed
+# 2026-12-15: 26.3.1-2 gone from terra-mesa). Hyprland only needs the headers + .pc files (it links the stable
+# libgbm.so.1 / libEGL.so.1 sonames), so then unpack Terra's current -devel RPMs without touching any library.
 dnf5 install -y --setopt=install_weak_deps=False --enablerepo=terra-mesa --setopt=excludepkgs= \
-    "mesa-libgbm-devel-${MESA_VR}" "mesa-libEGL-devel-${MESA_VR}"
+    "mesa-libgbm-devel-${MESA_VR}" "mesa-libEGL-devel-${MESA_VR}" \
+|| { echo "::warning::Mesa ${MESA_VR} devel gone from terra-mesa; unpacking its current headers instead"
+     mkdir -p /tmp/mesa-devel && cd /tmp/mesa-devel
+     dnf5 download --arch=x86_64 --arch=noarch --repo=terra-mesa --setopt=terra-mesa.enabled=1 --setopt=excludepkgs= \
+        mesa-libgbm-devel mesa-libEGL-devel   # KHR headers come from libglvnd-devel (installed above)
+     for r in ./*.rpm; do rpm2cpio "$r" | (cd / && cpio -idmu --quiet); done
+     cd /; rm -rf /tmp/mesa-devel
+     pkg-config --exists gbm egl || { echo "Mesa headers still missing"; exit 1; }; }
 
 # Hyprland 0.57 needs Lua 5.5; stop early with a clear message if the base lacks it
 pkg-config --modversion lua55 2>/dev/null || pkg-config --modversion lua5.5 2>/dev/null \
@@ -67,6 +77,8 @@ fetch hyprland-guiutils "$HYPRLAND_GUIUTILS_TAG" guiutils && cmake_build guiutil
 # Official plugins at the commit hyprpm pins for this Hyprland version; we ship hyprbars
 git clone https://github.com/hyprwm/hyprland-plugins.git "$SRC/plugins"
 git -C "$SRC/plugins" checkout "$HYPRLAND_PLUGINS_COMMIT"
+# Obsidian Bloom hyprbars changes (detached control pill); git apply fails loudly if upstream moved
+for p in /ctx/plugins/hyprbars-patches/*.patch; do git -C "$SRC/plugins" apply --verbose "$p"; done
 make -C "$SRC/plugins/hyprbars" -j"$(nproc)" all
 install -Dm755 "$SRC/plugins/hyprbars/hyprbars.so" /staging/usr/lib64/hyprland/plugins/hyprbars.so
 
@@ -76,6 +88,18 @@ g++ -std=c++2b /ctx/plugins/snap-assist/test-geometry.cpp $(pkg-config --cflags 
 cp -r /ctx/plugins/snap-assist "$SRC/snap-assist"
 make -C "$SRC/snap-assist" CXX=g++
 install -Dm755 "$SRC/snap-assist/snap-assist.so" /staging/usr/lib64/hyprland/plugins/snap-assist.so
+
+# Obsidian Bloom genie warp: unit-test the warp geometry, then build against these exact headers
+g++ -std=c++2b /ctx/plugins/genie/test-geometry.cpp $(pkg-config --cflags --libs hyprutils) -o /tmp/genie-geometry-test
+/tmp/genie-geometry-test
+cp -r /ctx/plugins/genie "$SRC/genie"
+make -C "$SRC/genie" CXX=g++
+install -Dm755 "$SRC/genie/genie.so" /staging/usr/lib64/hyprland/plugins/genie.so
+
+# DMS at the fastest monitor's refresh rate: Qt steps animations by the primary screen's rate
+# (a 60 Hz side monitor made every DMS animation 60 Hz on the 240 Hz main screen). Preloaded into DMS only.
+gcc -O2 -shared -fPIC -o /tmp/qt-max-refresh.so /ctx/plugins/qt-max-refresh/qt-max-refresh.c -ldl
+install -Dm755 /tmp/qt-max-refresh.so /staging/usr/lib64/obsidian-bloom/qt-max-refresh.so
 
 # Record what was built
 mkdir -p /staging/usr/share/obsidian-bloom

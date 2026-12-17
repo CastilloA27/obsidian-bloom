@@ -1,0 +1,23 @@
+#!/bin/bash
+# mode-swap [day|night|toggle]: animated day/night swap (SPEC: palette crossfade ~1.5 s).
+# Hands off to the obDayNight DMS plugin, which freezes every monitor, applies the new palette
+# underneath and reveals it with a wave from the cursor. Instant swap instead in Game Mode, with
+# ~/.local/state/obsidian-bloom/no-swap-anim, or if DMS doesn't answer.
+set -u
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom
+cur=$(cat "$STATE/mode" 2>/dev/null || echo night)
+mode=${1:-toggle}
+[[ $mode == toggle ]] && { [[ $cur == night ]] && mode=day || mode=night; }
+[[ $mode == day ]] || mode=night
+apply() { hyprctl eval "OB.set_mode('$mode')" >/dev/null; }
+
+if [[ $(cat "$STATE/gamemode" 2>/dev/null) == on || -e $STATE/no-swap-anim ]]; then
+    apply; exit 0
+fi
+read -r X Y < <(hyprctl cursorpos | tr -d ',')
+r=$(timeout 2 dms ipc call obSwap run "$mode" "${X:-0}" "${Y:-0}" 2>/dev/null)
+case $r in
+    *ok*)   ;;                 # plugin applies the mode itself, under the frozen frame
+    *busy*) ;;                 # a swap is already running
+    *)      apply ;;
+esac

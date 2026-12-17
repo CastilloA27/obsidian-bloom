@@ -1,6 +1,6 @@
 {
     "id": "obGamesShelf",
-    "name": "Games Shelf",
+    "name": "Games",
     "description": "Obsidian Bloom: installed Steam and Epic (Heroic) games with cover art",
     "version": "0.1.0",
     "author": "Obsidian Bloom",
@@ -9,5 +9,7 @@
     "trigger": "games",
     "viewMode": "tile",
     "component": "./GamesShelf.qml",
-    "permissions": ["process"]
+    "permissions": [
+        "process"
+    ]
 }

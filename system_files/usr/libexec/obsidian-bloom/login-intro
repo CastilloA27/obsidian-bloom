@@ -1,0 +1,6 @@
+#!/bin/bash
+# Login bloom: runs once per session start, next to DMS (see /usr/share/obsidian-bloom/intro/shell.qml).
+# Off switch: ~/.local/state/obsidian-bloom/no-intro
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom"
+[[ -e $STATE/no-intro || $(cat "$STATE/gamemode" 2>/dev/null) == on ]] && exit 0
+exec qs -p /usr/share/obsidian-bloom/intro/shell.qml

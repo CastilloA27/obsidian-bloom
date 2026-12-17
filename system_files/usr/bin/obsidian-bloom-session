@@ -4,6 +4,12 @@
 USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
 SYS_CFG=/usr/share/obsidian-bloom/hypr/hyprland.lua
 
+# The display manager passes DesktopNames as "Hyprland;Obsidian", but XDG_CURRENT_DESKTOP must be
+# colon-separated. With the semicolon, xdg-desktop-portal can't read the desktop name, ignores
+# hyprland-portals.conf and falls back to GTK for everything: no screen sharing, GTK file picker.
+export XDG_CURRENT_DESKTOP="Hyprland:Obsidian"
+export XDG_SESSION_DESKTOP="Hyprland"
+
 # First login only: give DMS the Obsidian Bloom theme, fonts and an auto-hiding bottom dock.
 # Never touches an existing DMS config.
 DMS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/dms"
@@ -18,6 +24,11 @@ for f in settings.json plugin_settings.json; do
         mkdir -p "$DMS_DIR" && cp "/usr/share/obsidian-bloom/dms/$f" "$DMS_DIR/$f"
     fi
 done
+# Existing users: add defaults that newer images introduced (once per defaults version; never overwrites later changes)
+/usr/libexec/obsidian-bloom/merge-dms-defaults || true
+# Games shelf: build the game list cache now, so the launcher's first open already shows it
+GAMES_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/obsidian-bloom/games.json"
+( mkdir -p "$(dirname "$GAMES_CACHE")" && /usr/libexec/obsidian-bloom/list-games > "$GAMES_CACHE.tmp" && mv "$GAMES_CACHE.tmp" "$GAMES_CACHE" ) &
 # Desktop icons start top-left on the main monitor (DMS stores widget positions in its state dir)
 DMS_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/dms"
 if [ ! -e "$DMS_STATE/session.json" ]; then
@@ -27,6 +38,10 @@ HYPR_DIR=$(dirname "$USER_CFG")
 if [ ! -e "$USER_CFG" ]; then
     mkdir -p "$HYPR_DIR" && cp /usr/share/obsidian-bloom/hypr/user-template/hyprland.lua "$USER_CFG"
 fi
+# kitty includes this override file; create it so kitty never shows a "file not found" banner
+KITTY_USER="${XDG_CONFIG_HOME:-$HOME/.config}/kitty/obsidian-bloom.conf"
+[ -e "$KITTY_USER" ] || { mkdir -p "$(dirname "$KITTY_USER")" && echo "# Your kitty settings for the Obsidian Bloom session (loaded last, so they win)" > "$KITTY_USER"; }
+
 # DMS Settings writes these; empty ones keep the require lines working until it does
 mkdir -p "$HYPR_DIR/dms"
 for f in outputs layout input cursor windowrules binds-user; do
@@ -41,4 +56,13 @@ fi
 rc=$?
 # Session over: stop the session target so the next login starts clean
 systemctl --user stop hyprland-session.target graphical-session.target 2>/dev/null
+# Leave nothing Obsidian Bloom-only behind for a Plasma login (ADD.md P1: separate configs):
+# drop the session's environment from the shared systemd user manager, and take our GTK import
+# line back out of gtk.css (Plasma would also rewrite it, but not if it's an app opened first).
+systemctl --user unset-environment QT_QPA_PLATFORMTHEME KITTY_CONFIG_DIRECTORY XCURSOR_THEME XCURSOR_SIZE \
+    HYPRCURSOR_SIZE HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP 2>/dev/null
+for g in gtk-3.0 gtk-4.0; do
+    css="${XDG_CONFIG_HOME:-$HOME/.config}/$g/gtk.css"
+    [ -f "$css" ] && [ ! -L "$css" ] && sed -i "/^@import 'obsidian-bloom.css';\$/d" "$css"
+done
 exit $rc

@@ -1,0 +1,38 @@
+#!/bin/bash
+# Installs the Obsidian Bloom app set (/usr/share/obsidian-bloom/flatpaks.list) for this user from Flathub.
+# Runs in the background at each Obsidian Bloom login, but only does work when the list changed
+# or an earlier attempt failed. Never removes anything.
+set -u
+LIST=/usr/share/obsidian-bloom/flatpaks.list
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom"
+mkdir -p "$STATE"
+sum=$(sha256sum "$LIST" | cut -c1-16)
+[ "$(cat "$STATE/flatpaks.done" 2>/dev/null)" = "$sum" ] && exit 0
+note() { notify-send -a "Obsidian Bloom" -i system-software-install "$@" 2>/dev/null || true; }
+
+# Wait up to 5 minutes for the network
+for _ in $(seq 60); do nm-online -q -t 5 2>/dev/null && break; done
+
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || exit 1
+missing=()
+while read -r line; do
+    app=${line%%#*}; app=${app//[[:space:]]/}
+    [ -n "$app" ] || continue
+    flatpak info "$app" >/dev/null 2>&1 || missing+=("$app")
+done < "$LIST"
+
+if [ ${#missing[@]} -gt 0 ]; then
+    note "Setting up apps" "Installing ${#missing[@]} app(s) in the background: ${missing[*]##*.}"
+    failed=()
+    for app in "${missing[@]}"; do
+        flatpak install --user -y --noninteractive flathub "$app" || failed+=("$app")
+    done
+    if [ ${#failed[@]} -gt 0 ]; then
+        note "App setup incomplete" "Couldn't install: ${failed[*]}. Will retry at next login."
+        exit 1
+    fi
+    note "Apps ready" "Installed: ${missing[*]##*.}"
+    # The replay buffer starts as soon as its recorder exists (no second login needed)
+    [[ " ${missing[*]} " == *" com.dec05eba.gpu_screen_recorder "* ]] && systemctl --user start obsidian-bloom-replay.service
+fi
+echo "$sum" > "$STATE/flatpaks.done"

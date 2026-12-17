@@ -1,5 +1,5 @@
 #!/bin/bash
-# apply-mode night|day : point kitty, GTK and Qt at the generated theme for this mode.
+# apply-mode night|day : point kitty, GTK, Qt and hyprtoolkit at the generated theme for this mode.
 # Only manages files it created (symlinks into /usr/share/obsidian-bloom); never overwrites a user's own file.
 set -u
 mode=${1:-night}; [[ $mode == day ]] || mode=night
@@ -28,6 +28,9 @@ for g in gtk-3.0 gtk-4.0; do
     fi
 done
 link "$T/qt6ct-colors.conf" "$CFG/qt6ct/colors/obsidian-bloom.conf"
+# hyprtoolkit (screen-share picker, Hyprland dialogs) reads only ~/.config/hypr/hyprtoolkit.conf
+link "$T/hyprtoolkit.conf" "$CFG/hypr/hyprtoolkit.conf"
+link /usr/share/obsidian-bloom/hypr/xdph.conf "$CFG/hypr/xdph.conf"   # screen-share defaults (not per mode)
 # qt6ct (Dolphin and other Qt apps in this session): created once if missing, never overwritten
 if [[ ! -e $CFG/qt6ct/qt6ct.conf ]]; then
     cat > "$CFG/qt6ct/qt6ct.conf" <<EOF
@@ -43,5 +46,13 @@ fixed="JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
 general="Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
 EOF
 fi
+# KDE apps (Dolphin, KWrite, Okular...): colour scheme + icons for this session only. hyprland.lua puts this dir
+# first in XDG_CONFIG_DIRS; the user's own kdeglobals has neither key, so these apply here and Plasma stays stock.
+# (Without a scheme, KDE apps outside Plasma came up Breeze Light with white text: unreadable Dolphin.)
+mkdir -p "$STATE/kde-session"
+if [[ $mode == night ]]; then scheme=ObsidianBloomNight; icons=Papirus-Dark; else scheme=ObsidianBloomDay; icons=Papirus; fi
+[[ -d /usr/share/icons/$icons ]] || icons=Papirus
+printf '# Written by apply-mode for the Obsidian Bloom session; do not edit\n[UiSettings]\nColorScheme=%s\n\n[Icons]\nTheme=%s\n' \
+    "$scheme" "$icons" > "$STATE/kde-session/kdeglobals.tmp" && mv "$STATE/kde-session/kdeglobals.tmp" "$STATE/kde-session/kdeglobals"
 pkill -USR1 -x kitty 2>/dev/null || true                 # kitty reloads its config on SIGUSR1
 echo "$mode" > "$STATE/mode"

@@ -1,0 +1,12 @@
+{
+    "id": "obGameMode",
+    "name": "Game Mode",
+    "description": "Obsidian Bloom: Game Mode tile (no blur/animations/notifications; turns on by itself for fullscreen games)",
+    "version": "0.1.0",
+    "author": "Obsidian Bloom",
+    "type": "widget",
+    "capabilities": ["control-center"],
+    "component": "./Tile.qml",
+    "icon": "sports_esports",
+    "permissions": ["process"]
+}

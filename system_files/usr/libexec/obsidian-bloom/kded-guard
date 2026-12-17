@@ -1,0 +1,35 @@
+#!/bin/bash
+# Obsidian Bloom session: keep KDE's background daemon (kded6) from restyling this session.
+# kded6 isn't started by our session, but any KDE app (Dolphin, KWrite, Okular...) D-Bus-activates it later,
+# and its modules then act as if this were Plasma (seen 2026-12-14, 36 min after login):
+#   gtkconfig                  rewrites GTK settings: Breeze icons, apps' own min/max/close buttons back
+#                              (DMS then warned "Icon theme changed outside DMS" at the next login)
+#   donationmessage            KDE donation nag
+#   lookandfeelautoswitcher    can switch the Plasma global theme
+#   plasma_accentcolor_service Plasma accent colour from the wallpaper
+# This waits for kded6 to appear, unloads those modules for this session only (nothing is saved, so the
+# Plasma session keeps them), then puts our GTK settings back. Started from hyprland.lua at login.
+set -u
+UNWANTED=(gtkconfig donationmessage lookandfeelautoswitcher plasma_accentcolor_service)
+
+tame() {
+    for m in "${UNWANTED[@]}"; do
+        busctl --user call org.kde.kded6 /kded org.kde.kded6 unloadModule s "$m" >/dev/null 2>&1 || true
+    done
+    /usr/libexec/obsidian-bloom/gtk-session
+}
+
+# kded6 is D-Bus-activated at any time. NameOwnerChanged isn't visible to dbus-monitor on this bus
+# (dbus-broker), so watch for a new kded6 process instead: one pgrep every 3 s.
+last=""
+while true; do
+    pid=$(pgrep -u "$UID" -x kded6 | head -1)
+    if [[ -n $pid && $pid != "$last" ]]; then
+        sleep 1   # let it load its autoload modules, then undo them
+        tame
+        last=$pid
+    elif [[ -z $pid ]]; then
+        last=""
+    fi
+    sleep 3
+done

@@ -25,23 +25,60 @@ PluginComponent {
             id: win
             required property var modelData
             screen: modelData
-            visible: SettingsData.frameEnabled
+            // Shown with or without DMS's frame: the island bar layout turns the frame off (DMS treats them as
+            // exclusive), and the spec wants the island *and* the bulge dock.
+            visible: true
 
             WlrLayershell.namespace: "ob:bulge"
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             exclusionMode: ExclusionMode.Ignore
             anchors.bottom: true
-            margins.bottom: Math.max(0, SettingsData.frameThickness - 1)   // base sits on the frame's inner edge
+            // base sits on the frame's inner edge, or on the screen edge when there's no frame
+            margins.bottom: SettingsData.frameEnabled ? Math.max(0, SettingsData.frameThickness - 1) : 0
             implicitWidth: 240
             implicitHeight: 48
             color: "transparent"
             mask: Region {}   // never takes input
 
-            // Dock state as DMS publishes it for the connected frame
+            // Dock state as the dock publishes it (it does with or without the frame)
             readonly property bool dockShown: {
                 ConnectedModeState.surfaceDescriptors;   // re-evaluate when any surface changes
                 return ConnectedModeState.surfaceDescriptorsOfKind(win.modelData.name, "dock").some(d => d && d.phase && d.phase !== "hidden");
+            }
+
+            // Glow behind the bump: an ellipse that fades out fully inside this surface (no hard edge),
+            // drawn outside the bump so the swell never stretches it past the top of the surface.
+            Canvas {
+                id: glow
+                width: win.implicitWidth
+                height: win.implicitHeight - 2
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                // Breathing is a GPU opacity animation: the gradient is painted once, never per frame
+                // (per-frame Canvas repaints kept DMS's UI thread busy and made its own animations stutter).
+                property real breathe: 0.55
+                opacity: bump.opacity * breathe
+                SequentialAnimation on breathe {
+                    loops: Animation.Infinite
+                    running: !win.dockShown
+                    NumberAnimation { to: 0.9; duration: root.tIdle / 2; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 0.55; duration: root.tIdle / 2; easing.type: Easing.InOutSine }
+                }
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    const rx = width / 2, ry = height;
+                    ctx.translate(rx, height);
+                    ctx.scale(1, ry / rx);
+                    const g = ctx.createRadialGradient(0, 0, 4, 0, 0, rx);
+                    const a = Theme.primary;
+                    g.addColorStop(0, Qt.rgba(a.r, a.g, a.b, 0.6));
+                    g.addColorStop(0.45, Qt.rgba(a.r, a.g, a.b, 0.22));
+                    g.addColorStop(1, Qt.rgba(a.r, a.g, a.b, 0));
+                    ctx.fillStyle = g;
+                    ctx.fillRect(-rx, -rx, 2 * rx, rx);
+                }
             }
 
             Item {
@@ -64,34 +101,7 @@ PluginComponent {
                     NumberAnimation { duration: win.dockShown ? root.tIn : root.tOut; easing.type: win.dockShown ? Easing.InQuad : Easing.OutCubic }
                 }
 
-                // Glow under the shape
-                Canvas {
-                    id: glow
-                    anchors.fill: parent
-                    anchors.margins: -14
-                    property real breathe: 0.55
-                    SequentialAnimation on breathe {
-                        loops: Animation.Infinite
-                        running: !win.dockShown
-                        NumberAnimation { to: 0.9; duration: root.tIdle / 2; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 0.55; duration: root.tIdle / 2; easing.type: Easing.InOutSine }
-                    }
-                    onBreatheChanged: requestPaint()
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.reset();
-                        const cx = width / 2, by = height;
-                        const g = ctx.createRadialGradient(cx, by, 4, cx, by, width / 2);
-                        const a = Theme.primary;
-                        g.addColorStop(0, Qt.rgba(a.r, a.g, a.b, 0.55 * breathe));
-                        g.addColorStop(0.5, Qt.rgba(a.r, a.g, a.b, 0.18 * breathe));
-                        g.addColorStop(1, Qt.rgba(a.r, a.g, a.b, 0));
-                        ctx.fillStyle = g;
-                        ctx.fillRect(0, 0, width, height);
-                    }
-                }
-
-                // The bump itself, in the frame's own surface color, with a thin lit rim
+                // The bump itself, in the frame's surface color (no frame: the dock's glass), with a thin lit rim
                 Canvas {
                     id: shape
                     anchors.fill: parent
@@ -105,7 +115,7 @@ PluginComponent {
                         ctx.bezierCurveTo(w * 0.22, h, w * 0.24, 0, w * 0.5, 0);
                         ctx.bezierCurveTo(w * 0.76, 0, w * 0.78, h, w, h);
                         ctx.closePath();
-                        ctx.fillStyle = Theme.frameSurfaceColor;
+                        ctx.fillStyle = SettingsData.frameEnabled ? Theme.frameSurfaceColor : Theme.withAlpha(Theme.hostSurface, 0.85);
                         ctx.fill();
                         ctx.lineWidth = 1.5;
                         const a = Theme.primary;
@@ -123,6 +133,10 @@ PluginComponent {
                     Connections {
                         target: Theme
                         function onPrimaryChanged() { shape.requestPaint(); glow.requestPaint(); }
+                    }
+                    Connections {
+                        target: SettingsData
+                        function onFrameEnabledChanged() { shape.requestPaint(); }
                     }
                 }
             }

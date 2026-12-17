@@ -81,6 +81,18 @@ def heroic_games():
     return games
 
 
+def study_mode_on():
+    state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    try:
+        with open(os.path.join(state, "obsidian-bloom", "studymode")) as f:
+            return f.read().strip() == "on"
+    except OSError:
+        return False
+
+
 if __name__ == "__main__":
+    if study_mode_on():  # Study Mode hides the Games shelf
+        json.dump([], sys.stdout)
+        sys.exit(0)
     out = sorted(steam_games() + heroic_games(), key=lambda g: g["name"].lower())
     json.dump(out, sys.stdout)

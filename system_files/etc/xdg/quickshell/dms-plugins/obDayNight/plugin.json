@@ -1,0 +1,12 @@
+{
+    "id": "obDayNight",
+    "name": "Day / Night Swap",
+    "description": "Obsidian Bloom: animated day/night swap (a wave grows from the cursor and reveals the new palette)",
+    "version": "0.1.0",
+    "author": "Obsidian Bloom",
+    "type": "daemon",
+    "capabilities": [],
+    "component": "./Swap.qml",
+    "icon": "contrast",
+    "permissions": ["process"]
+}

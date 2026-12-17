@@ -1,0 +1,357 @@
+diff --git a/hyprbars/BarPassElement.cpp b/hyprbars/BarPassElement.cpp
+index 8871609..f514d93 100644
+--- a/hyprbars/BarPassElement.cpp
++++ b/hyprbars/BarPassElement.cpp
+@@ -26,7 +26,15 @@ bool CBarPassElement::needsLiveBlur(Render::CRenderContext&) {
+ 
+ std::optional<CBox> CBarPassElement::boundingBox(Render::CRenderContext& ctx) {
+     // Temporary fix: expand the bar bb a bit, otherwise occlusion gets too aggressive.
+-    return data.deco->assignedBoxGlobal().translate(-ctx.m_data.pMonitor->m_position).expand(10);
++    auto box = data.deco->assignedBoxGlobal();
++    if (data.deco->m_bLastDetached) {
++        // Obsidian Bloom: the detached pill floats above the bar
++        const auto P   = data.deco->pillBoxGlobal();
++        const double x1 = std::min(box.x, P.x), y1 = std::min(box.y, P.y);
++        const double x2 = std::max(box.x + box.w, P.x + P.w), y2 = std::max(box.y + box.h, P.y + P.h);
++        box             = CBox{x1, y1, x2 - x1, y2 - y1};
++    }
++    return box.translate(-ctx.m_data.pMonitor->m_position).expand(10);
+ }
+ 
+ bool CBarPassElement::needsPrecomputeBlur(Render::CRenderContext&) {
+diff --git a/hyprbars/barDeco.cpp b/hyprbars/barDeco.cpp
+index fa845b0..8e36dcf 100644
+--- a/hyprbars/barDeco.cpp
++++ b/hyprbars/barDeco.cpp
+@@ -128,6 +128,27 @@ bool CHyprBar::inputIsValid() {
+ }
+ 
+ void CHyprBar::onMouseButton(Event::SCallbackInfo& info, IPointer::SButtonEvent e) {
++    // Obsidian Bloom: the detached pill floats outside the window, where inputIsValid() never says yes
++    if (e.state != WL_POINTER_BUTTON_STATE_PRESSED && m_bPillDown) {
++        m_bPillDown    = false;
++        info.cancelled = true;
++        return;
++    }
++    if (e.state == WL_POINTER_BUTTON_STATE_PRESSED && pillHit(g_pInputManager->getMouseCoordsInternal())) {
++        const auto PWINDOW = m_pWindow.lock();
++        info.cancelled     = true;
++        m_bPillDown        = true;
++        if (Desktop::focusState()->window() != PWINDOW)
++            Desktop::focusState()->fullWindowFocus(PWINDOW, Desktop::FOCUS_REASON_CLICK);
++        if (PWINDOW->isFloating())
++            Desktop::windowState()->raise(PWINDOW);
++        const auto pill   = pillBoxGlobal();
++        const auto COORDS = g_pInputManager->getMouseCoordsInternal() - (assignedBoxGlobal().pos() + pillShift(pill));
++        doButtonPress(g_pGlobalState->config.barPadding->value(), g_pGlobalState->config.barButtonPadding->value(), g_pGlobalState->config.barHeight->value(), COORDS,
++                      g_pGlobalState->config.barButtonsAlignment->value() != "left");
++        return;
++    }
++
+     if (!inputIsValid())
+         return;
+ 
+@@ -426,8 +447,17 @@ void CHyprBar::renderBarButtons(Render::CRenderContext& ctx, CBox* barBox, const
+         const int    R      = sc<int>(std::round(pill.h / 2.0));
+         CHyprColor   border = CHyprColor{0x8A / 255.0, 0x84 / 255.0, 0x94 / 255.0, (m_bWindowHasFocus ? 0.40 : 0.22) * a};
+         CHyprColor   fill   = CHyprColor{0x8A / 255.0, 0x84 / 255.0, 0x94 / 255.0, (m_bWindowHasFocus ? 0.12 : 0.06) * a};
++        if (m_bLastDetached) {
++            // floating outside the window: same tone as the title bar, nearly opaque, so it reads over anything
++            fill   = m_cRealBarColor->value();
++            fill.a = 0.94 * a;
++            border.a = (m_bWindowHasFocus ? 0.55 : 0.30) * a;
++            g_pHyprOpenGL->renderRect(ctx, pill.copy().expand(sc<int>(std::max(1.0, (double)std::round(scale)))), border, {.round = R + 1, .roundingPower = 2.F});
++            g_pHyprOpenGL->renderRect(ctx, pill, fill, {.round = R, .roundingPower = 2.F, .blur = true, .blurA = a});
++        } else {
+         g_pHyprOpenGL->renderRect(ctx, pill.copy().expand(sc<int>(std::max(1.0, (double)std::round(scale)))), border, {.round = R + 1, .roundingPower = 2.F});
+         g_pHyprOpenGL->renderRect(ctx, pill, fill, {.round = R, .roundingPower = 2.F});
++        }
+     }
+ 
+     for (size_t i = 0; i < visibleCount; ++i) {
+@@ -673,12 +703,29 @@ void CHyprBar::renderPass(Render::CRenderContext& ctx, PHLMONITOR pMonitor, cons
+         g_pHyprOpenGL->renderTexture(ctx, m_pTextTex, titleBox, {.a = a});
+     }
+ 
+-    renderBarButtons(ctx, &textBox, pMonitor->m_scale, a);
+-    m_bButtonsDirty = false;
++    // Obsidian Bloom: controls float above the window's top-right corner unless maximized/fullscreen or no room
++    const bool DETACHED = controlsDetached();
++    if (DETACHED != m_bLastDetached) {
++        m_bLastDetached = DETACHED;
++        m_bButtonsDirty = true;
++        if (auto pd = m_pillDeco.lock())
++            g_pDecorationPositioner->repositionDeco(pd.get());
++        g_pHyprRenderer->damageBox(pillBoxGlobal().expand(2));
++    }
++    CBox buttonsBox = textBox;
++    if (DETACHED)
++        buttonsBox.translate(pillShift(pillBoxGlobal()) * pMonitor->m_scale).round();
++
++    if (!DETACHED)
++        renderBarButtons(ctx, &textBox, pMonitor->m_scale, a);
+ 
+     g_pHyprOpenGL->scissor(ctx, nullptr);
+ 
+-    renderBarButtonsText(ctx, &textBox, pMonitor->m_scale, a);
++    if (DETACHED)
++        renderBarButtons(ctx, &buttonsBox, pMonitor->m_scale, a);
++    m_bButtonsDirty = false;
++
++    renderBarButtonsText(ctx, &buttonsBox, pMonitor->m_scale, a);
+ 
+     m_bWindowSizeChanged = false;
+     m_bTitleColorChanged = false;
+@@ -709,6 +756,155 @@ void CHyprBar::onConfigReloaded() {
+ 
+ void CHyprBar::damageEntire() {
+     g_pHyprRenderer->damageBox(assignedBoxGlobal());
++    if (m_bLastDetached)
++        g_pHyprRenderer->damageBox(pillBoxGlobal().expand(2));
++}
++
++// ---- Obsidian Bloom: detached control pill -------------------------------------------------------------
++static constexpr double PILL_PADX = 7.0, PILL_PADY = 4.0, PILL_GAP = 6.0;
++
++// Where the pill floats: right-aligned with the bar, PILL_GAP above it (global layout coordinates)
++CBox CHyprBar::pillBoxGlobal() {
++    const auto BARBUTTONPADDING = g_pGlobalState->config.barButtonPadding->value();
++    double     groupW = 0, groupH = 0;
++    for (size_t i = 0; i < g_pGlobalState->buttons.size(); ++i) {
++        groupW += g_pGlobalState->buttons[i].size + (i ? BARBUTTONPADDING : 0);
++        groupH = std::max(groupH, (double)g_pGlobalState->buttons[i].size);
++    }
++    const auto BAR = assignedBoxGlobal();
++    const auto W = groupW + 2 * PILL_PADX, H = groupH + 2 * PILL_PADY;
++    return CBox{BAR.x + BAR.w - W, BAR.y - PILL_GAP - H, W, H};
++}
++
++// How far the buttons move from their in-bar spot to land in the pill (logical px)
++Vector2D CHyprBar::pillShift(const CBox& pill) {
++    const auto BAR    = assignedBoxGlobal();
++    const auto HEIGHT = g_pGlobalState->config.barHeight->value();
++    const auto PAD    = g_pGlobalState->config.barPadding->value();
++    const auto RIGHT  = g_pGlobalState->config.barButtonsAlignment->value() != "left";
++    const double inBarRight = RIGHT ? BAR.x + BAR.w - PAD + PILL_PADX : BAR.x + PAD - PILL_PADX;
++    const double dx = RIGHT ? (pill.x + pill.w) - inBarRight : pill.x - inBarRight;
++    const double dy = (pill.y + pill.h / 2.0) - (BAR.y + HEIGHT / 2.0);
++    return {dx, dy};
++}
++
++bool CHyprBar::controlsDetached() {
++    if (!g_pGlobalState->config.obDetached->value() || m_hidden || !g_pGlobalState->config.enabled->value())
++        return false;
++    const auto PWINDOW = m_pWindow.lock();
++    if (!PWINDOW || !validMapped(PWINDOW) || g_pGlobalState->config.buttonsOnHover->value())
++        return false;
++    if (Fullscreen::controller()->isFullscreen(PWINDOW))
++        return false;
++    if (PWINDOW->m_ruleApplicator->m_tagKeeper.isTagged("ob-max")) // maximize.lua
++        return false;
++    const auto PMONITOR = PWINDOW->m_monitor.lock();
++    if (!PMONITOR)
++        return false;
++    // no room above (window touching the top bar or the screen edge): keep them in the bar
++    return pillBoxGlobal().y >= PMONITOR->logicalBoxMinusReserved().y;
++}
++
++// A press on this window's floating pill, and nothing stacked above it at that point
++bool CHyprBar::pillHit(const Vector2D& mouse) {
++    if (!m_bLastDetached || !controlsDetached())
++        return false;
++    const auto PWINDOW = m_pWindow.lock();
++    if (!PWINDOW || PWINDOW->isHidden() || !PWINDOW->m_workspace || !PWINDOW->m_workspace->isVisibleNotCovered())
++        return false;
++    if (!pillBoxGlobal().containsPoint(mouse))
++        return false;
++    if (g_pSeatManager->m_seatGrab && !g_pSeatManager->m_seatGrab->accepts(PWINDOW->wlSurface()->resource()))
++        return false;
++
++    // shell surfaces (DMS bar, popups, launcher) above windows win
++    if (const auto PMONITOR = PWINDOW->m_monitor.lock()) {
++        Desktop::CViewHitTester hitTester{*Desktop::viewState()};
++        PHLLS                   found = nullptr;
++        Vector2D                surfCoords;
++        hitTester.layerSurfaceAt(mouse, &PMONITOR->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY], &surfCoords, &found);
++        if (found)
++            return false;
++        hitTester.layerSurfaceAt(mouse, &PMONITOR->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_TOP], &surfCoords, &found);
++        if (found)
++            return false;
++    }
++
++    // stacking order: later in the list = drawn on top
++    const auto& WINDOWS = Desktop::windowState()->windows();
++    const auto  zOf     = [&](const PHLWINDOW& w) -> long {
++        for (size_t i = 0; i < WINDOWS.size(); ++i)
++            if (WINDOWS[i] == w)
++                return (long)i;
++        return -1;
++    };
++    const long MYZ = zOf(PWINDOW);
++
++    Desktop::CViewHitTester hitTester{*Desktop::viewState()};
++    const auto WINDOWATCURSOR = hitTester.windowAt(mouse, Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS | Desktop::View::ALLOW_FLOATING);
++    if (WINDOWATCURSOR && WINDOWATCURSOR != PWINDOW && zOf(WINDOWATCURSOR) > MYZ)
++        return false;
++
++    // another window's pill drawn above ours at the same spot takes it
++    for (const auto& wb : g_pGlobalState->bars) {
++        const auto b = wb.lock();
++        if (!b || b.get() == this || !b->m_bLastDetached)
++            continue;
++        const auto OW = b->m_pWindow.lock();
++        if (!OW || OW->isHidden() || !OW->m_workspace || !OW->m_workspace->isVisibleNotCovered())
++            continue;
++        if (b->pillBoxGlobal().containsPoint(mouse) && zOf(OW) > MYZ)
++            return false;
++    }
++    return true;
++}
++
++CHyprBarPill::CHyprBarPill(PHLWINDOW window, WP<CHyprBar> bar) : IHyprWindowDecoration(window), m_bar(bar) {
++    ;
++}
++
++SDecorationPositioningInfo CHyprBarPill::getPositioningInfo() {
++    SDecorationPositioningInfo info;
++    info.policy   = DECORATION_POSITION_ABSOLUTE;
++    info.edges    = DECORATION_EDGE_TOP;
++    info.priority = 1;
++    info.reserved = false;
++    int extra     = 0;
++    if (const auto b = m_bar.lock(); b && b->m_bLastDetached) {
++        const auto P = b->pillBoxGlobal();
++        extra        = sc<int>(std::ceil(g_pGlobalState->config.barHeight->value() + PILL_GAP + P.h + 4));
++    }
++    info.desiredExtents = {{0, extra}, {0, 0}};
++    return info;
++}
++
++void CHyprBarPill::onPositioningReply(const SDecorationPositioningReply& reply) {
++    ;
++}
++
++void CHyprBarPill::draw(Render::CRenderContext& ctx, PHLMONITOR monitor, const float& a, const Render::SWindowRenderPresentation& presentation) {
++    ; // the bar draws the pill
++}
++
++eDecorationType CHyprBarPill::getDecorationType() {
++    return DECORATION_CUSTOM;
++}
++
++void CHyprBarPill::updateWindow(PHLWINDOW) {
++    damageEntire();
++}
++
++void CHyprBarPill::damageEntire() {
++    if (const auto b = m_bar.lock(); b && b->m_bLastDetached)
++        g_pHyprRenderer->damageBox(b->pillBoxGlobal().expand(2));
++}
++
++uint64_t CHyprBarPill::getDecorationFlags() {
++    return DECORATION_NON_SOLID;
++}
++
++std::string CHyprBarPill::getDisplayName() {
++    return "HyprbarPill";
+ }
+ 
+ Vector2D CHyprBar::cursorRelativeToBar() {
+diff --git a/hyprbars/barDeco.hpp b/hyprbars/barDeco.hpp
+index 5b6a35e..5c9ec8a 100644
+--- a/hyprbars/barDeco.hpp
++++ b/hyprbars/barDeco.hpp
+@@ -53,6 +53,13 @@ class CHyprBar : public IHyprWindowDecoration {
+     void                               onConfigReloaded();
+ 
+     WP<CHyprBar>                       m_self;
++    WP<IHyprWindowDecoration>          m_pillDeco;
++
++    // Obsidian Bloom detached controls
++    bool                               controlsDetached();
++    CBox                               pillBoxGlobal();
++    Vector2D                           pillShift(const CBox& pill);
++    bool                               m_bLastDetached = false;
+ 
+   private:
+     SBoxExtents                m_seExtents;
+@@ -87,6 +94,8 @@ class CHyprBar : public IHyprWindowDecoration {
+     void damageOnButtonHover();
+ 
+     bool inputIsValid();
++    bool pillHit(const Vector2D& mouse);
++    bool m_bPillDown = false;
+     void onMouseButton(Event::SCallbackInfo& info, IPointer::SButtonEvent e);
+     void onTouchDown(Event::SCallbackInfo& info, ITouch::SDownEvent e);
+     void onTouchUp(Event::SCallbackInfo& info, ITouch::SUpEvent e);
+@@ -127,3 +136,23 @@ class CHyprBar : public IHyprWindowDecoration {
+ 
+     friend class CBarPassElement;
+ };
++
++// Obsidian Bloom: no drawing or input of its own. Its absolute extents cover the area above the bar where the
++// detached control pill floats, so Hyprland damages/repaints that area when the window moves or closes.
++class CHyprBarPill : public IHyprWindowDecoration {
++  public:
++    CHyprBarPill(PHLWINDOW window, WP<CHyprBar> bar);
++    virtual ~CHyprBarPill() = default;
++
++    virtual SDecorationPositioningInfo getPositioningInfo();
++    virtual void                       onPositioningReply(const SDecorationPositioningReply& reply);
++    virtual void                       draw(Render::CRenderContext& ctx, PHLMONITOR monitor, const float& a, const Render::SWindowRenderPresentation& presentation);
++    virtual eDecorationType            getDecorationType();
++    virtual void                       updateWindow(PHLWINDOW);
++    virtual void                       damageEntire();
++    virtual uint64_t                   getDecorationFlags();
++    virtual std::string                getDisplayName();
++
++  private:
++    WP<CHyprBar> m_bar;
++};
+diff --git a/hyprbars/globals.hpp b/hyprbars/globals.hpp
+index 2911644..1042227 100644
+--- a/hyprbars/globals.hpp
++++ b/hyprbars/globals.hpp
+@@ -39,7 +39,7 @@ struct SGlobalState {
+         SP<Config::Values::CFontWeightValue> barTextWeight;
+         SP<Config::Values::CIntValue>        barPadding;
+         SP<Config::Values::CIntValue>        barButtonPadding;
+-        SP<Config::Values::CBoolValue>       barBlur, barTitleEnabled, barPartOfWindow, barPrecedenceOverBorder, enabled, iconOnHover, buttonsOnHover;
++        SP<Config::Values::CBoolValue>       barBlur, barTitleEnabled, barPartOfWindow, barPrecedenceOverBorder, enabled, iconOnHover, buttonsOnHover, obDetached;
+         SP<Config::Values::CStringValue>     barTextFont, barTextAlign, barButtonsAlignment, onDoubleClick;
+     } config;
+ };
+diff --git a/hyprbars/main.cpp b/hyprbars/main.cpp
+index 3d88b57..f9a6bbb 100644
+--- a/hyprbars/main.cpp
++++ b/hyprbars/main.cpp
+@@ -38,7 +38,11 @@ static void onNewWindow(PHLWINDOW window) {
+         auto bar = Hyprutils::Memory::makeShared<CHyprBar>(window);
+         g_pGlobalState->bars.emplace_back(bar);
+         bar->m_self = bar;
++        // Obsidian Bloom: invisible companion that only widens the window's damage/extents to cover the detached pill
++        auto pill = Hyprutils::Memory::makeShared<CHyprBarPill>(window, bar);
++        bar->m_pillDeco = pill;
+         HyprlandAPI::addWindowDecoration(PHANDLE, window, std::move(bar));
++        HyprlandAPI::addWindowDecoration(PHANDLE, window, std::move(pill));
+     }
+ }
+ 
+@@ -195,6 +199,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+     g_pGlobalState->config.iconOnHover         = makeShared<Config::Values::CBoolValue>("plugin:hyprbars:icon_on_hover", "Whether to use an icon on hover of the buttons", false);
+     g_pGlobalState->config.buttonsOnHover      = makeShared<Config::Values::CBoolValue>(
+         "plugin:hyprbars:buttons_on_hover", "Whether the buttons are only drawn while the cursor is over the bar", false);
++    g_pGlobalState->config.obDetached          = makeShared<Config::Values::CBoolValue>(
++        "plugin:hyprbars:ob_detached_controls", "Obsidian Bloom: float the control pill just above the window's top-right corner (in the bar when maximized)", true);
+     g_pGlobalState->config.onDoubleClick       = makeShared<Config::Values::CStringValue>("plugin:hyprbars:on_double_click", "Action to execute on double click of the bar", "");
+ 
+     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barColor);
+@@ -215,6 +221,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.enabled);
+     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.iconOnHover);
+     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.buttonsOnHover);
++    HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.obDetached);
+     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.onDoubleClick);
+ 
+     HyprlandAPI::addLuaFunction(PHANDLE, "hyprbars", "add_button", ::newLuaButton);

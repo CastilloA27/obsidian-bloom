@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Restart to Windows
+GenericName=Reboot into Windows once
+Comment=Restarts into Windows for one boot (UEFI BootNext). Bazzite stays the default.
+Exec=/usr/bin/obsidian-bloom-boot-windows
+Icon=system-reboot
+Terminal=false
+Categories=System;
+Keywords=windows;reboot;restart;dual boot;bootnext;

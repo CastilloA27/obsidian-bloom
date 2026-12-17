@@ -12,7 +12,7 @@ v=$(/usr/bin/Hyprland --version 2>&1 | head -1)
 [[ $v == *"${HYPRLAND_TAG#v}"* ]] && pass "Hyprland $v" || fail "Hyprland version: $v (want $HYPRLAND_TAG)"
 
 # 2. No missing shared libraries in anything we built
-for b in /usr/bin/Hyprland /usr/bin/hyprctl /usr/bin/hyprland-dialog /usr/lib64/hyprland/plugins/hyprbars.so /usr/lib64/hyprland/plugins/snap-assist.so \
+for b in /usr/bin/Hyprland /usr/bin/hyprctl /usr/bin/hyprland-dialog /usr/lib64/hyprland/plugins/hyprbars.so /usr/lib64/hyprland/plugins/snap-assist.so /usr/lib64/hyprland/plugins/genie.so \
          /usr/libexec/xdg-desktop-portal-hyprland /usr/bin/quickshell; do
     if [ ! -e "$b" ]; then fail "missing $b"; continue; fi
     missing=$(ldd "$b" 2>/dev/null | grep 'not found')
@@ -20,9 +20,24 @@ for b in /usr/bin/Hyprland /usr/bin/hyprctl /usr/bin/hyprland-dialog /usr/lib64/
 done
 
 # 3. hyprbars was built against these exact Hyprland headers (plugin ABI)
-strings /usr/lib64/hyprland/plugins/hyprbars.so | grep -q "${HYPRLAND_TAG#v}" \
+grep -qaF "${HYPRLAND_TAG#v}" /usr/lib64/hyprland/plugins/hyprbars.so \
     && pass "hyprbars matches Hyprland ${HYPRLAND_TAG#v}" \
     || echo "[WARN] could not confirm hyprbars version string (not fatal)"
+# hyprbars carries our detached-pill patch
+grep -q 'detached control pill' /usr/share/obsidian-bloom/hypr/hyprland.lua && grep -q 'rgba(00000000)' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "hyprbars pill config" || fail "hyprbars pill config missing"
+grep -qa 'ob_detached_controls' /usr/lib64/hyprland/plugins/hyprbars.so \
+    && pass "hyprbars floating controls (patch 0002)" || fail "hyprbars floating controls missing"
+test -f /usr/share/obsidian-bloom/hypr/maximize.lua && grep -q 'maximize.lua' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "maximize.lua wired" || fail "maximize.lua missing"
+test -x /usr/libexec/obsidian-bloom/kded-guard && grep -q 'kded-guard' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "kded-guard wired" || fail "kded-guard missing"
+command -v mpv >/dev/null && command -v qjs >/dev/null \
+    && pass "Voltage runtime (mpv, quickjs-ng)" || fail "mpv/quickjs-ng missing"
+test -f /usr/share/obsidian-bloom/hypr/effects.lua && test -f /etc/xdg/quickshell/dms-plugins/obEffects/Tile.qml \
+    && pass "effects catalog + obEffects plugin" || fail "effects catalog missing"
+test -f /usr/share/color-schemes/ObsidianBloomNight.colors && grep -q 'kde-session' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "KDE apps colour scheme (session-only)" || fail "KDE colour scheme missing"
 
 # 4. Default config parses
 if [ -f /usr/share/obsidian-bloom/hypr/hyprland.lua ]; then
@@ -52,12 +67,26 @@ DFV=$(desktop-file-validate /usr/share/wayland-sessions/obsidian-bloom.desktop 2
 # 7. Kernel untouched: exactly one kernel, signed by the base image
 k=$(ls /usr/lib/modules | wc -l)
 [ "$k" -eq 1 ] && pass "single kernel: $(ls /usr/lib/modules)" || fail "expected 1 kernel, found $k"
+# Boot splash: theme always ships; only with OB_PLYMOUTH=1 is it active and in the (rebuilt) initramfs
+PT=/usr/share/plymouth/themes/obsidian-bloom
+[ -f $PT/obsidian-bloom.plymouth ] && [ "$(ls $PT/throbber-*.png | wc -l)" -ge 48 ] && pass "boot splash theme files" || fail "boot splash theme files missing"
+if [ "${OB_PLYMOUTH:-0}" = 1 ]; then
+    KI=/usr/lib/modules/$(ls /usr/lib/modules)/initramfs.img
+    [ "$(plymouth-set-default-theme)" = obsidian-bloom ] && lsinitrd "$KI" | grep -oE '[^ ]+\.ko(\.[a-z]+)?$' | sort | cmp -s - /usr/share/obsidian-bloom/initramfs-stock-modules.txt \
+        && lsinitrd -f etc/plymouth/plymouthd.conf "$KI" | grep '^Theme=obsidian-bloom' >/dev/null \
+        && pass "boot splash active, initramfs modules identical to stock" || fail "boot splash/initramfs check failed"
+else
+    [ "$(plymouth-set-default-theme)" = bgrt ] && pass "boot splash off (stock bgrt)" || fail "plymouth theme changed while OB_PLYMOUTH=0"
+fi
 
 # 8. Fonts, cursor, apps
 FONTS=$(fc-list : family)   # captured first: grep -q on a pipe trips pipefail via SIGPIPE
 grep -qi 'Outfit' <<<"$FONTS" && pass "Outfit font" || fail "Outfit font missing"
 grep -qi 'Inter' <<<"$FONTS" && pass "Inter font" || fail "Inter font missing"
 [ -d /usr/share/icons/Bibata-Modern-Classic ] && pass "Bibata cursor" || fail "Bibata cursor missing"
+[ -f /usr/share/icons/Papirus-Dark/index.theme ] && pass "Papirus-Dark icons" || fail "Papirus-Dark missing (qt6ct + tokens use it)"
+for m in night day; do grep -q "^accent = rgba(A020F0" /usr/share/obsidian-bloom/themes/$m/hyprtoolkit.conf 2>/dev/null && pass "hyprtoolkit theme ($m)" || fail "hyprtoolkit theme ($m) missing"; done
+grep -q "allow_token_by_default = true" /usr/share/obsidian-bloom/hypr/xdph.conf 2>/dev/null && grep -q "hypr/xdph.conf" /usr/libexec/obsidian-bloom/apply-mode && pass "xdph defaults linked" || fail "xdph.conf missing or not linked"
 for a in kitty fish dolphin; do command -v $a >/dev/null && pass "$a" || fail "$a missing"; done
 
 # 9. Games shelf plugin: manifest parses, helper runs and returns a JSON list
@@ -67,6 +96,11 @@ DI=/etc/xdg/quickshell/dms-plugins/obDesktopIcons
 python3 -c "import json;d=json.load(open('$DI/plugin.json'));assert d['type']=='desktop'" 2>/dev/null && [ -f $DI/DesktopIcons.qml ] && pass "desktop icons plugin" || fail "desktop icons plugin broken"
 BG=/etc/xdg/quickshell/dms-plugins/obBulge
 python3 -c "import json;d=json.load(open('$BG/plugin.json'));assert d['type']=='daemon'" 2>/dev/null && [ -f $BG/Bulge.qml ] && pass "bulge plugin" || fail "bulge plugin broken"
+# DMS drops island bars at load whenever its frame is on (they're exclusive there): the default must be frame off,
+# and the bulge must not depend on the frame
+python3 -c "import json;d=json.load(open('/usr/share/obsidian-bloom/dms/settings.json'));assert d['frameEnabled'] is False and any(b.get('island') for b in d['barConfigs'])" 2>/dev/null \
+    && ! grep -q "visible: SettingsData.frameEnabled" $BG/Bulge.qml \
+    && pass "island default survives load; bulge without frame" || fail "island default vs frame (DMS clears islands when the frame is on)"
 for f in settings plugin_settings session; do python3 -c "import json;json.load(open('/usr/share/obsidian-bloom/dms/$f.json'))" 2>/dev/null && pass "dms seed $f.json" || fail "dms seed $f.json invalid"; done
 out=$(HOME=/tmp/gs-home /usr/libexec/obsidian-bloom/list-games 2>&1) && [ "$out" = "[]" ] && pass "list-games helper" || fail "list-games: $out"
 
@@ -74,6 +108,131 @@ out=$(HOME=/tmp/gs-home /usr/libexec/obsidian-bloom/list-games 2>&1) && [ "$out"
 [ -f /usr/lib/systemd/user/hyprland-session.target ] && pass "hyprland-session.target" || fail "hyprland-session.target missing"
 grep -q 'FileChooser=kde' /etc/xdg/xdg-desktop-portal/hyprland-portals.conf && pass "portal prefs" || fail "portal prefs missing"
 rpm -q cups-pk-helper >/dev/null && pass "cups-pk-helper" || fail "cups-pk-helper missing"
+# Daily-usability additions (:testing)
+PL=/etc/xdg/quickshell/dms-plugins
+for p in obGameMode obStudyMode obBootWindows; do
+    python3 -c "import json;d=json.load(open('$PL/$p/plugin.json'));assert d['type']=='widget' and 'control-center' in d['capabilities']" 2>/dev/null \
+        && [ -f "$PL/$p/Tile.qml" ] && pass "control-center tile $p" || fail "control-center tile $p broken"
+done
+for x in /usr/libexec/obsidian-bloom/replay /usr/libexec/obsidian-bloom/install-flatpaks /usr/bin/obsidian-bloom-boot-windows; do
+    [ -x "$x" ] && bash -n "$x" && pass "script ok: $x" || fail "script missing/broken: $x"
+done
+grep -qx 'com.dec05eba.gpu_screen_recorder.*' /usr/share/obsidian-bloom/flatpaks.list && pass "flatpak app list" || fail "flatpak app list"
+for u in obsidian-bloom-flatpaks obsidian-bloom-replay kde-baloo dsearch; do
+    [ -e "/usr/lib/systemd/user/hyprland-session.target.wants/$u.service" ] && [ -f "/usr/lib/systemd/user/$u.service" ] \
+        && pass "session starts $u" || fail "session doesn't start $u"
+done
+command -v dsearch >/dev/null && pass "dsearch (launcher file search)" || fail "dsearch missing"
+command -v cava >/dev/null && pass "cava" || fail "cava missing"
+[ -f /usr/share/obsidian-bloom/kitty/kitty.conf ] && [ ! -e /etc/xdg/kitty/kitty.conf ] && pass "kitty config is session-only" || fail "kitty config location"
+# Launcher main view: Games shelf + quick actions shown without a trigger, files included
+python3 - <<'PY' && pass "launcher main-view defaults" || fail "launcher main-view defaults"
+import json
+p = json.load(open("/usr/share/obsidian-bloom/dms/plugin_settings.json"))
+s = json.load(open("/usr/share/obsidian-bloom/dms/settings.json"))
+assert p["obGamesShelf"]["noTrigger"] and p["obQuickActions"]["noTrigger"]
+assert s["dankLauncherV2IncludeFilesInAll"] and s["launcherPluginOrder"][:2] == ["obQuickActions", "obGamesShelf"]
+PY
+grep -q 'Obsidian Bloom: our sections above Applications' /usr/share/quickshell/dms/Modals/DLauncherV2/Controller.qml \
+    && pass "launcher section order patch" || fail "launcher section order patch missing"
+grep -q '/usr/libexec/obsidian-bloom/dms-launch' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && [ "$(grep -c 'dms run -c /usr/share/quickshell/dms' /usr/libexec/obsidian-bloom/dms-launch)" = 2 ] \
+    && pass "session runs the installed (patched) DMS UI" || fail "session runs the embedded DMS UI (patches ignored)"
+grep -q '/usr/libexec/pam_kwallet_init' /usr/share/obsidian-bloom/hypr/hyprland.lua && [ -x /usr/libexec/pam_kwallet_init ] \
+    && pass "session unlocks KWallet at login" || fail "KWallet PAM unlock not started by the session"
+GH=$(mktemp -d); mkdir -p "$GH/.config/gtk-3.0"; printf '[Settings]\ngtk-decoration-layout=icon:minimize,maximize,close\n' > "$GH/.config/gtk-3.0/settings.ini"
+HOME="$GH" XDG_CONFIG_HOME="$GH/.config" /usr/libexec/obsidian-bloom/gtk-session
+grep -qx 'gtk-decoration-layout=:' "$GH/.config/gtk-3.0/settings.ini" && grep -q 'obsidian-bloom/gtk-session' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "apps hide their own title buttons" || fail "gtk-session button layout"
+rm -rf "$GH"
+# 240 Hz shim: overrides QScreen::refreshRate and cleans LD_PRELOAD so launched apps don't inherit it
+nm -D --defined-only /usr/lib64/obsidian-bloom/qt-max-refresh.so 2>/dev/null | grep ' _ZNK7QScreen11refreshRateEv$' >/dev/null \
+    && grep -qa 'LD_PRELOAD' /usr/lib64/obsidian-bloom/qt-max-refresh.so \
+    && pass "qt-max-refresh shim" || fail "qt-max-refresh shim missing or wrong symbol"
+grep -q "id: obNeck" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
+    && grep -q "obNeckHovered" /usr/share/quickshell/dms/Modules/DIsland/IslandController.qml \
+    && pass "island liquid neck patched" || fail "island liquid neck patch missing"
+grep -q "border.color: obNeck.progress > 0.05" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
+    && pass "island neck outline" || fail "island neck outline patch missing"
+grep -q "obRise.interval = 40 + Math.min(index, 12) \* 25" /usr/share/quickshell/dms/Modules/SurfaceWidgets/ApplicationItem.qml \
+    && pass "dock icons rise in a stagger" || fail "dock stagger patch missing"
+# ob-mcp (Claude's MCP server): starts, answers initialize + tools/list, read tools return, gated tool
+# falls back to Deny without a desktop to ask, and none of the "never" capabilities exist
+MCP_OUT=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"disks","arguments":{}}}' \
+    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"restart_user_service","arguments":{"unit":"x.service"}}}' \
+    | HOME=$(mktemp -d) timeout 60 /usr/libexec/obsidian-bloom/ob-mcp 2>/dev/null)
+python3 -I -c '
+import json, sys
+r = {m["id"]: m for m in map(json.loads, sys.stdin.read().splitlines())}
+assert r[1]["result"]["serverInfo"]["name"] == "ob-mcp"
+names = {t["name"] for t in r[2]["result"]["tools"]}
+assert {"system_status", "screenshot", "flatpak"} <= names, names
+never = ("reboot", "poweroff", "shutdown", "switch", "rollback", "rebase", "sudo", "root", "shell", "exec", "partition", "mkfs", "karg", "mok", "firewall", "ssh", "keyring", "password")
+assert not [n for n in names if any(w in n for w in never)], names
+assert r[3]["result"]["isError"] is False
+assert r[4]["result"]["isError"] is True or "Denied" in r[4]["result"]["content"][0]["text"]
+' <<<"$MCP_OUT" && pass "ob-mcp server (protocol, tools, deny fallback, no never-tools)" || fail "ob-mcp server broken"
+just --justfile /usr/share/ublue-os/just/60-custom.just --list 2>/dev/null | grep 'ob-mcp' >/dev/null && pass "ujust ob-mcp recipe" || fail "ujust ob-mcp recipe missing"
+# Login screen theme (Plasma Login Manager): wallpaper path + greeter-only config dir must exist
+GW=$(sed -n "s|^Image=file://||p" /usr/lib/plasmalogin/plasmalogin.conf.d/50-obsidian-bloom.conf 2>/dev/null)
+GX=/usr/share/obsidian-bloom/themes/greeter/xdg
+[ -n "$GW" ] && [ -f "$GW" ] && pass "login screen wallpaper" || fail "login screen wallpaper missing ($GW)"
+ok=1; for u in plasma-login plasma-login-kwin_wayland plasma-wallpaper; do grep -q "XDG_CONFIG_DIRS=$GX:/etc/xdg" /usr/lib/systemd/user/$u.service.d/50-obsidian-bloom.conf 2>/dev/null || ok=0; [ -f /usr/lib/systemd/user/$u.service ] || ok=0; done
+[ $ok = 1 ] && grep -q "^\[Colors:Window\]\[\$i\]" $GX/kdeglobals && [ -d /usr/share/icons/$(sed -n "s/^cursorTheme=//p" $GX/kcminputrc) ] && pass "login screen theme" || fail "login screen theme broken"
+python3 -c 'import json;d=json.load(open("/etc/xdg/quickshell/dms-plugins/obDayNight/plugin.json"));assert d["type"]=="daemon"' \
+    && grep -q 'target: "obSwap"' /etc/xdg/quickshell/dms-plugins/obDayNight/Swap.qml \
+    && bash -n /usr/libexec/obsidian-bloom/mode-swap && grep -q "mode-swap toggle" /usr/share/obsidian-bloom/hypr/glue.lua \
+    && bash -n /usr/libexec/obsidian-bloom/mode-wallpaper && grep -q "mode-wallpaper" /usr/share/obsidian-bloom/hypr/glue.lua \
+    && grep -q "obsidian-bloom/mode-swap" /usr/share/quickshell/dms/Modules/ControlCenter/Widgets/DarkModeTile.qml \
+    && pass "animated day/night swap" || fail "animated day/night swap"
+grep -q "id: obGlow" /usr/share/quickshell/dms/Modules/Lock/Widgets/LockAuthWidget.qml \
+    && python3 -c 'import json;d=json.load(open("/etc/xdg/quickshell/dms-plugins/obNowPlaying/plugin.json"));assert d["type"]=="desktop"' \
+    && pass "lock screen glow + Now Playing card" || fail "lock screen glow / Now Playing"
+bash -n /usr/libexec/obsidian-bloom/login-intro && grep -q 'dms:dankisland' /usr/share/obsidian-bloom/intro/shell.qml \
+    && grep -q login-intro /usr/share/obsidian-bloom/hypr/hyprland.lua && grep -q 'ob:(intro|swap)' /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "login bloom" || fail "login bloom"
+bash -n /usr/libexec/obsidian-bloom/ob-sound && bash -n /usr/libexec/obsidian-bloom/ob-device-sounds \
+    && [ -r /usr/share/sounds/freedesktop/stereo/screen-capture.oga ] && [ -r /usr/share/sounds/ocean/stereo/device-added.oga ] \
+    && grep -q ob-device-sounds /usr/share/obsidian-bloom/hypr/hyprland.lua \
+    && pass "UI sounds" || fail "UI sounds"
+grep -q '^export XDG_CURRENT_DESKTOP="Hyprland:Obsidian"' /usr/bin/obsidian-bloom-session \
+    && pass "desktop name colon-separated (portals)" || fail "XDG_CURRENT_DESKTOP not normalised"
+# Defaults merge for existing users: adds new tiles/settings once, keeps the user's own values
+MH=$(mktemp -d); mkdir -p "$MH/.config/dms"
+echo '{"controlCenterWidgets":[{"id":"wifi"},{"id":"edit"}],"powerMenuBootEntries":[],"dankLauncherV2IncludeFilesInAll":false,"myKey":1}' > "$MH/.config/dms/settings.json"
+echo '{"obDesktopIcons":{"enabled":false}}' > "$MH/.config/dms/plugin_settings.json"
+mkdir -p "$MH/.local/state/dms"; echo '{"desktopWidgetInstancePositions":{"dw_x":{"_synced":{"x":0.1}}}}' > "$MH/.local/state/dms/session.json"
+HOME="$MH" XDG_CONFIG_HOME= XDG_STATE_HOME= /usr/libexec/obsidian-bloom/merge-dms-defaults
+python3 - "$MH" <<'PY' && pass "dms defaults merge" || fail "dms defaults merge"
+import json, sys
+h = sys.argv[1]
+s = json.load(open(h + "/.config/dms/settings.json")); p = json.load(open(h + "/.config/dms/plugin_settings.json"))
+ids = [w["id"] for w in s["controlCenterWidgets"]]
+assert "plugin_obGameMode" in ids and ids[-1] == "edit" and s["myKey"] == 1, ids
+assert s["dankLauncherV2IncludeFilesInAll"] is True and s["powerMenuBootEntries"]
+assert p["obDesktopIcons"]["enabled"] is False and p["obGamesShelf"]["noTrigger"] is True
+assert s["hyprlandResizeOnBorder"] is True
+assert p["obDayNight"]["enabled"] is True
+assert p["obNowPlaying"]["enabled"] is True
+assert any(w["widgetType"] == "obNowPlaying" for w in s["lockScreenWidgetInstances"]) and s["lockDateFormat"]
+ss = json.load(open(h + "/.local/state/dms/session.json"))["desktopWidgetInstancePositions"]
+assert "lock_nowplaying" in ss and "lock_clock" in ss and "dw_x" in ss, ss
+assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "8"
+assert "plugin_obFirewall" in ids and "plugin_obEffects" in ids and p["obFirewall"]["enabled"] and p["obEffects"]["enabled"], ids
+assert s["soundLogin"] is True and s["soundVolumeChanged"] is False
+PY
+rm -rf "$MH"
+# kitty config parses cleanly for a fresh user (the session creates both included files)
+KH=$(mktemp -d); mkdir -p "$KH/.local/state/obsidian-bloom" "$KH/.config/kitty"
+touch "$KH/.local/state/obsidian-bloom/kitty-theme.conf" "$KH/.config/kitty/obsidian-bloom.conf"
+KOUT=$(HOME="$KH" kitty +runpy 'from kitty.config import load_config; load_config("/usr/share/obsidian-bloom/kitty/kitty.conf")' 2>&1)
+[ -z "$KOUT" ] && pass "kitty config parses" || fail "kitty config errors: $KOUT"
+rm -rf "$KH"
+grep -q 'kitty/obsidian-bloom.conf' /usr/bin/obsidian-bloom-session && pass "session creates kitty override file" || fail "session does not create kitty override file"
+python3 -c "import json;d=json.load(open('/usr/share/obsidian-bloom/dms/settings.json'));ids=[w['id'] for w in d['controlCenterWidgets']];assert 'plugin_obStudyMode' in ids and d['powerMenuBootEntries']" 2>/dev/null \
+    && pass "control center + power menu seeded" || fail "control center / power menu seed"
 ls /usr/share/wayland-sessions/ | grep -qx 'hyprland.desktop' && fail "bare Hyprland session still listed" || pass "only Obsidian Bloom + Plasma sessions"
 
 # 11. No COPR repos left enabled in the image

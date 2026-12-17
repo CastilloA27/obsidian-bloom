@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=KDE System Settings
+GenericName=System Settings
+Comment=KDE's settings app (accounts, Wi-Fi, Bluetooth, printers, fonts, default apps). Screens, the bar, dock and windows are in DMS Settings.
+Exec=systemsettings
+Icon=preferences-system
+Terminal=false
+Categories=Settings;
+Keywords=settings;kde;system;control panel;
+OnlyShowIn=Hyprland;

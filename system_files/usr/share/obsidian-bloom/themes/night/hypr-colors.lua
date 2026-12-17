@@ -20,7 +20,7 @@ if hl.plugin.hyprbars then -- not loaded under --verify-config
     hl.config({ plugin = { hyprbars = {
         bar_color = "rgba(17141Dd1)",
         col = { text = "rgba(F2EFF7ff)" },
-        inactive_button_color = "rgba(FFFFFF0a)",
+        inactive_button_color = "rgba(00000000)", -- glyphs sit in the detached pill; no per-button circles
     } } })
 end
 hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")

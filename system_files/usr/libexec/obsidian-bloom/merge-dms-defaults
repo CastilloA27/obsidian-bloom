@@ -1,0 +1,158 @@
+#!/usr/bin/python3 -I
+"""Bring new Obsidian Bloom DMS defaults to an existing user, once per defaults version.
+
+The session copies our DMS settings only on the very first login. When a later image adds
+tiles, plugins or launcher behaviour, this adds just those pieces to the user's existing
+~/.config/dms files. Each step runs once (marker in ~/.local/state/obsidian-bloom), so
+anything the user changes afterwards stays changed. It never removes or rewrites other keys.
+"""
+import json
+import os
+import sys
+import tempfile
+
+HOME = os.path.expanduser("~")
+DMS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "dms")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "obsidian-bloom")
+DEFAULTS = "/usr/share/obsidian-bloom/dms"
+DMS_STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "dms")
+VERSION = 8  # bump when adding a step below
+
+
+def load(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def save(path, data):
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".ob-merge-")
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def step2(settings, plugins, default_settings, default_plugins):
+    """2026-12-10 :testing batch: CC tiles, Restart-to-Windows, Games shelf in the launcher's main view."""
+    # Plugins the image ships that this user has never had: enable them like a fresh install would
+    for pid, conf in default_plugins.items():
+        plugins.setdefault(pid, conf)
+    # Games shelf: part of the launcher's main view (no trigger word)
+    plugins.setdefault("obGamesShelf", {}).setdefault("noTrigger", True)
+
+    # Control-center tiles: add ours (Game Mode, Study Mode, Restart to Windows) if missing
+    widgets = settings.get("controlCenterWidgets")
+    if isinstance(widgets, list):
+        have = {w.get("id") for w in widgets if isinstance(w, dict)}
+        for w in default_settings.get("controlCenterWidgets", []):
+            if isinstance(w, dict) and str(w.get("id", "")).startswith("plugin_ob") and w.get("id") not in have:
+                widgets.insert(max(len(widgets) - 1, 0), w)  # before the trailing "edit" tile
+    if not settings.get("powerMenuBootEntries"):
+        settings["powerMenuBootEntries"] = default_settings.get("powerMenuBootEntries", [])
+
+    # Launcher main view: files and folders in results, Games section first among plugin sections
+    for key in ("dankLauncherV2IncludeFilesInAll", "dankLauncherV2IncludeFoldersInAll", "launcherPluginOrder"):
+        if key in default_settings:
+            settings[key] = default_settings[key]
+
+
+def step3(settings, plugins, default_settings, default_plugins):
+    # Floating desktop: windows resize by dragging their edges (DMS writes resize_on_border = false otherwise)
+    settings["hyprlandResizeOnBorder"] = True
+
+
+def step4(settings, plugins, default_settings, default_plugins):
+    # Island notifications open as a full card (sender + message + actions); DMS default shows only "App · Sender"
+    for bar in settings.get("barConfigs") or []:
+        if isinstance(bar, dict) and bar.get("island") and "islandNotificationExpand" not in bar:
+            bar["islandNotificationExpand"] = True
+
+
+def step5(settings, plugins, default_settings, default_plugins):
+    # The liquid neck now shows the full notification under a compact pill, so the island stays compact
+    # (undoes step4's True; the neck only draws when the island is not expanded)
+    for bar in settings.get("barConfigs") or []:
+        if isinstance(bar, dict) and bar.get("island") and bar.get("islandNotificationExpand") is True:
+            bar["islandNotificationExpand"] = False
+    # Animated day/night swap plugin (new daemon; existing users get it switched on once)
+    plugins.setdefault("obDayNight", {"enabled": True})
+
+
+def step6(settings, plugins, default_settings, default_plugins):
+    # Lock screen like the mockup: thin centered clock, weekday date, glowing password pill, Now Playing card
+    # bottom left. Only when the user never arranged their own lock widgets.
+    if "lockScreenWidgetInstances" not in settings and "lockScreenWidgetInstances" in default_settings:
+        settings["lockScreenWidgetInstances"] = default_settings["lockScreenWidgetInstances"]
+        for k in ("lockScreenFontFamily", "lockDateFormat"):
+            if k in default_settings:
+                settings.setdefault(k, default_settings[k])
+        sp = os.path.join(DMS_STATE, "session.json")
+        session, shipped = load(sp), load(os.path.join(DEFAULTS, "session.json")) or {}
+        if session is not None:
+            pos = session.setdefault("desktopWidgetInstancePositions", {})
+            for k, v in (shipped.get("desktopWidgetInstancePositions") or {}).items():
+                if k.startswith("lock_"):
+                    pos.setdefault(k, v)
+            save(sp, session)
+    plugins.setdefault("obNowPlaying", {"enabled": True})
+
+
+def step7(settings, plugins, default_settings, default_plugins):
+    # Spec UI sounds: login chime on, volume tick off (only if the user never chose)
+    settings.setdefault("soundLogin", True)
+    settings.setdefault("soundVolumeChanged", False)
+
+
+def step8(settings, plugins, default_settings, default_plugins):
+    # 2026-12-16: Firewall and Effects tiles. Plugins on (one-time: nobody could have chosen "off" yet), tiles after
+    # Restart-to-Windows (or before the trailing edit tile)
+    widgets = settings.get("controlCenterWidgets")
+    if widgets is None and isinstance(default_settings.get("controlCenterWidgets"), list):
+        # DMS only saves settings that differ from its defaults, so a user who never edited the control center has
+        # no list at all, and step 2 silently skipped them: no Game/Study Mode or Restart-to-Windows tiles
+        # (the owner's PC, found 2026-12-16). Give them the full Obsidian Bloom layout.
+        settings["controlCenterWidgets"] = json.loads(json.dumps(default_settings["controlCenterWidgets"]))
+        widgets = settings["controlCenterWidgets"]
+    after = "plugin_obBootWindows"
+    for pid in ("obFirewall", "obEffects"):
+        plugins.setdefault(pid, {})["enabled"] = True
+        wid = "plugin_" + pid
+        if isinstance(widgets, list) and not any(isinstance(w, dict) and w.get("id") == wid for w in widgets):
+            ids = [w.get("id") if isinstance(w, dict) else None for w in widgets]
+            at = ids.index(after) + 1 if after in ids else max(len(widgets) - 1, 0)
+            widgets.insert(at, {"id": wid, "enabled": True, "w": 2, "h": 1})
+        after = wid
+
+
+STEPS = {2: step2, 3: step3, 4: step4, 5: step5, 6: step6, 7: step7, 8: step8}
+
+
+def main():
+    os.makedirs(STATE, exist_ok=True)
+    marker = os.path.join(STATE, "dms-defaults-version")
+    try:
+        done = int(open(marker).read().strip() or 0)
+    except (OSError, ValueError):
+        done = 0
+    sp, pp = os.path.join(DMS, "settings.json"), os.path.join(DMS, "plugin_settings.json")
+    settings, plugins = load(sp), load(pp)
+    if settings is None or plugins is None:
+        # Fresh install (the session just copied our current defaults) or unreadable files: nothing to merge
+        open(marker, "w").write(f"{VERSION}\n")
+        return 0
+    default_settings, default_plugins = load(os.path.join(DEFAULTS, "settings.json")) or {}, load(os.path.join(DEFAULTS, "plugin_settings.json")) or {}
+    for v in sorted(STEPS):
+        if v > done:
+            STEPS[v](settings, plugins, default_settings, default_plugins)
+    if done < VERSION:
+        save(sp, settings)
+        save(pp, plugins)
+        open(marker, "w").write(f"{VERSION}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

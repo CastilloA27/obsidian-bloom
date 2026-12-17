@@ -1,0 +1,12 @@
+{
+    "id": "obFirewall",
+    "name": "Firewall",
+    "description": "Obsidian Bloom: firewall (firewalld) on/off tile + firewall settings",
+    "version": "0.1.0",
+    "author": "Obsidian Bloom",
+    "type": "widget",
+    "capabilities": ["control-center"],
+    "component": "./Tile.qml",
+    "icon": "shield",
+    "permissions": ["process"]
+}
