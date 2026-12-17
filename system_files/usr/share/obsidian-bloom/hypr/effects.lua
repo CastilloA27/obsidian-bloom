@@ -54,7 +54,7 @@ OB.EFFECTS = {
               color = mode() == "day" and "rgba(FFFFFF66)" or "rgba(FFFFFF24)",
               color_inactive = mode() == "day" and "rgba(FFFFFF33)" or "rgba(FFFFFF10)" } } })
       end },
-    { id = "faint_glow_all", name = "Faint glow on every window", desc = "Unfocused windows get a faint purple halo so they don't vanish on black.", default = false,
+    { id = "faint_glow_all", name = "Faint glow on every window", desc = "Unfocused windows get a faint purple halo so they don't vanish on black.", default = true,
       apply = function(on) hl.config({ decoration = { shadow = { color_inactive = on and "rgba(A020F01f)" or "rgba(00000066)" } } }) end },
     { id = "acrylic_noise", name = "Acrylic grain", desc = "Fine grain in frosted glass, like Windows' acrylic.", default = false,
       apply = function(on) hl.config({ decoration = { blur = { noise = on and 0.045 or 0.0117 } } }) end },
