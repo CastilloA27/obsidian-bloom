@@ -7,6 +7,15 @@ T=/usr/share/obsidian-bloom/themes/$mode
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}
 mkdir -p "$STATE"
+if [[ ${1:-} == --qt-nudge ]]; then  # ob-song-colors: rewrite qt6ct.conf so Qt apps re-apply it (qt6ct does ~3.3 s later)
+    [[ -f $CFG/qt6ct/qt6ct.conf ]] && touch "$CFG/qt6ct/qt6ct.conf"   # in place: qt6ct's watcher misses a replaced file
+    exit 0
+fi
+if [[ ${1:-} == --reload ]]; then   # ob-song-colors: only the "apps, pick it up now" step (see reload_apps below)
+    eval "$(sed -n '/^reload_apps() {/,/^}/p' "$0")"
+    reload_apps
+    exit 0
+fi
 # Song colours (ob-song-colors writes song-accent "RRGGBB RRGGBB" while one is on): render this mode's app
 # themes with the brand purples swapped for the song's, into the state dir, and link those instead.
 # Kitty follows live (SIGUSR1); GTK/Qt/KDE apps pick it up when they next open.
@@ -99,16 +108,17 @@ else
 fi
 printf '# Written by apply-mode for the Obsidian Bloom session; do not edit\n[UiSettings]\nColorScheme=%s\n\n[Icons]\nTheme=%s\n' \
     "$scheme" "$icons" > "$STATE/kde-session/kdeglobals.tmp" && mv "$STATE/kde-session/kdeglobals.tmp" "$STATE/kde-session/kdeglobals"
-pkill -USR1 -x kitty 2>/dev/null || true                 # kitty reloads its config on SIGUSR1
 echo "$mode" > "$STATE/mode"                             # (gtk-session below reads it)
-# Qt apps in this session (qt6ct): the icon theme follows the mode / song folders; qt6ct applies it live
-QT6CT=$CFG/qt6ct/qt6ct.conf
-if [[ -f $QT6CT ]] && grep -q '^icon_theme=\(Papirus\|Papirus-Dark\|ObsidianBloomFolders\|ObsidianBloomSong-[AB]\)$' "$QT6CT"; then  # only our own value
-    sed -i "s/^icon_theme=.*/icon_theme=$icons/" "$QT6CT"
-fi
-# running apps reload icons/colours: GTK through gsettings (gtk-session), KDE apps through KIconLoader/KGlobalSettings
-gsettings set org.gnome.desktop.interface icon-theme "$base_icons" 2>/dev/null   # same name again isn't a change:
-/usr/libexec/obsidian-bloom/gtk-session >/dev/null 2>&1                           # bounce so GTK apps reload it
-dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null
-dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:4 int32:0 2>/dev/null  # IconChanged
-dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:0 int32:0 2>/dev/null  # PaletteChanged
+# Running apps pick the change up: kitty (SIGUSR1), GTK (gsettings bounce: the same name again isn't a change),
+# KDE apps (KIconLoader/KGlobalSettings), desktop icons (folders-live). ob-song-colors builds everything first
+# with OB_DEFER_RELOAD=1 and calls "apply-mode --reload" halfway through its glide, so they switch in step.
+reload_apps() {
+    pkill -USR1 -x kitty 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface icon-theme "$(cut -d' ' -f2 "$STATE/song-folders" 2>/dev/null || echo Papirus-Dark)" 2>/dev/null
+    /usr/libexec/obsidian-bloom/gtk-session >/dev/null 2>&1
+    dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null
+    dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:4 int32:0 2>/dev/null  # IconChanged
+    dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:0 int32:0 2>/dev/null  # PaletteChanged
+    cp "$STATE/song-folders" "$STATE/folders-live" 2>/dev/null || rm -f "$STATE/folders-live"   # desktop icons watch this
+}
+[[ ${OB_DEFER_RELOAD:-0} == 1 ]] || reload_apps

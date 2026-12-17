@@ -46,7 +46,7 @@ DesktopPluginComponent {
     property string songFolders: ""
     property string songFoldersRgb: ""
     FileView {
-        path: (Quickshell.env("XDG_STATE_HOME") || root.obHome + "/.local/state") + "/obsidian-bloom/song-folders"
+        path: (Quickshell.env("XDG_STATE_HOME") || root.obHome + "/.local/state") + "/obsidian-bloom/folders-live"   // written halfway through the accent glide (apply-mode --reload)
         watchChanges: true
         onFileChanged: reload()
         onLoaded: {

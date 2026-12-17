@@ -19,6 +19,8 @@ STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "obsidian-bloom/covers"
 BRAND = (160, 32, 240)
 DMS_LAG_S = 0.55  # theme file -> DMS glide start / Hyprland reload (measured 2026-12-17)
+QT6CT_LAG_S = 3.3  # qt6ct.conf rewrite -> Qt apps re-apply it (Dolphin sidebar folders; measured 2026-12-17)
+RELOAD_LAG_S = 0.3  # apply-mode --reload -> desktop icons/kitty show it
 FADE_S, STEPS = 1.2, 30   # FADE_S = the shell's accent glide (accent-glide.py obAccentGlideMs)
 IDLE_BACK_S = 20
 BASE_THEME = Path("/usr/share/obsidian-bloom/themes/dms/theme.json")
@@ -162,11 +164,27 @@ def dms_theme_back():
     dms_point_at(BASE_THEME)
 
 
-def apps_follow_async(target):
-    """Run apply-mode with the new colour (OB_SONG_ACCENT; the song-accent file is only written once the border fade
-    is done, so a Hyprland reload mid-fade can't jump the borders ahead) without holding up the fade."""
+APPLY_MODE = "/usr/libexec/obsidian-bloom/apply-mode"
+
+
+def current_mode():
+    try:
+        return "day" if (STATE / "mode").read_text().strip() == "day" else "night"
+    except OSError:
+        return "night"
+
+
+def apps_prepare(target):
+    """Build kitty / GTK / Qt / KDE themes + the folder theme for the colour we're fading to (OB_SONG_ACCENT; the
+    song-accent file is only written once the border fade is done, so a Hyprland reload mid-fade can't jump the
+    borders ahead), without telling running apps yet (OB_DEFER_RELOAD)."""
     acc = "none" if target is None else f"{hexs(target)} {hexs(second_stop(target))}"
-    threading.Thread(target=apps_follow, args=(acc,), daemon=True).start()
+    subprocess.run([APPLY_MODE, current_mode()], capture_output=True, timeout=20,
+                   env=dict(os.environ, OB_SONG_ACCENT=acc, OB_DEFER_RELOAD="1"))
+
+
+def apps_reload():
+    subprocess.run([APPLY_MODE, "--reload"], capture_output=True, timeout=20)
 
 
 def apps_follow(acc=None):
@@ -248,11 +266,19 @@ class Painter:
             end = target or BRAND
             if self.cur == target:
                 return
+            apps_prepare(target)              # app themes + folder icons built first (~1 s), nothing switches yet
+            # qt6ct re-applies (and Dolphin's sidebar redraws its folders) QT6CT_LAG_S after apply-mode rewrote
+            # qt6ct.conf; start the glide so that lands on its midpoint, together with everything else
+            time.sleep(0.5)                   # let qt6ct settle after apply-mode's own writes
+            subprocess.run([APPLY_MODE, "--qt-nudge"], capture_output=True, timeout=5)
+            time.sleep(max(0.0, QT6CT_LAG_S - (DMS_LAG_S + FADE_S / 2)))
             if target is None:
                 dms_theme_back()
             else:
                 dms_song_theme(target)
-            apps_follow_async(target)
+            # apps / kitty / desktop folders: one step, halfway through the shell's glide (wall clock, so a slow
+            # border fade can't hold it up)
+            threading.Timer(DMS_LAG_S + FADE_S / 2 - RELOAD_LAG_S, apps_reload).start()
             # DMS picks the new theme file up ~0.5 s later (that's when the shell's glide starts) and Hyprland
             # reloads its config with it, which would reset a fade already under way: start the borders then.
             time.sleep(DMS_LAG_S)
