@@ -729,7 +729,7 @@ def approve(title, fields, pkexec=False):
 
 def root_fields(args):
     f = {k: str(args.get(k, "")).strip() for k in ROOT_FIELDS}
-    missing = [k for k in ROOT_FIELDS if len(f[k]) < 3]
+    missing = [k for k in ROOT_FIELDS if len(f[k]) < (1 if k == "command" else 3)]   # short commands (id, ls) are fine
     if missing:
         raise ToolError("required, in plain words: " + ", ".join(missing))
     if len(f["command"]) > 4000:
