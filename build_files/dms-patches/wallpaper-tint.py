@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Obsidian Bloom: the wallpaper follows the accent ("Colours follow the music").
+
+The bundled wallpapers are purple (#A020F0, the brand accent). One ShaderEffect on the whole
+wallpaper item (still image, transitions, parallax and video together) rotates their hue to
+Theme.primary and scales saturation, so when ob-song-colors swaps the DMS theme to a song colour
+the wallpaper glides to it too. Brand theme = no shift = layer off (zero cost). The window only
+redraws while something animates, so the glide counts as rendering.
+Needs Shaders/qsb/ob_wallpaper_tint.frag.qsb (compiled in build.sh).
+Exact-text patch: fails the build if DMS changes."""
+import sys, pathlib
+
+root = pathlib.Path(sys.argv[1])
+f = root / "Modules/WallpaperBackground.qml"
+s = f.read_text()
+
+def sub(old, new):
+    global s
+    assert s.count(old) == 1, f"wallpaper-tint: expected exactly one match for {old[:60]!r}"
+    s = s.replace(old, new)
+
+sub("        updatesEnabled: root.renderActive || root._settleFrames > 0\n",
+    "        updatesEnabled: root.renderActive || root._settleFrames > 0 || root.obTintGliding\n")
+
+sub("        Item {\n            id: root\n            anchors.fill: parent\n",
+    "        Item {\n            id: root\n            anchors.fill: parent\n"
+    "\n"
+    "            // ---- Obsidian Bloom: wallpaper follows the accent ----\n"
+    "            readonly property color obBrand: \"#A020F0\"\n"
+    "            readonly property real obTargetShift: {\n"
+    "                const d = Theme.primary.hsvHue - obBrand.hsvHue;\n"
+    "                return Theme.primary.hsvSaturation < 0.08 ? 0 : d - Math.round(d);   // shortest way round\n"
+    "            }\n"
+    "            readonly property real obTargetSat: Math.max(0, Math.min(1.25, Theme.primary.hsvSaturation / obBrand.hsvSaturation))\n"
+    "            property real obShift: obTargetShift\n"
+    "            property real obSat: obTargetSat\n"
+    "            Behavior on obShift { NumberAnimation { id: obShiftAnim; duration: 1400; easing.type: Easing.InOutCubic } }\n"
+    "            Behavior on obSat { NumberAnimation { id: obSatAnim; duration: 1400; easing.type: Easing.InOutCubic } }\n"
+    "            readonly property bool obTintGliding: obShiftAnim.running || obSatAnim.running\n"
+    "            readonly property bool obTinted: Math.abs(obShift) > 0.002 || Math.abs(obSat - 1) > 0.01\n"
+    "            layer.enabled: obTinted\n"
+    "            layer.effect: ShaderEffect {\n"
+    "                property real hueShift: root.obShift\n"
+    "                property real satScale: root.obSat\n"
+    "                fragmentShader: Qt.resolvedUrl(\"../Shaders/qsb/ob_wallpaper_tint.frag.qsb\")\n"
+    "            }\n")
+
+f.write_text(s)
+print("wallpaper-tint: ok")

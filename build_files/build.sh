@@ -57,6 +57,11 @@ python3 /ctx/dms-patches/lock-glow.py /usr/share/quickshell/dms
 python3 /ctx/dms-patches/dock-stagger.py /usr/share/quickshell/dms
 # Dock: liquid neck to the bulge, glowing running dots, launch bounce (owner's picks 2026-12-16)
 python3 /ctx/dms-patches/dock-liquid.py /usr/share/quickshell/dms
+# Wallpaper (still, video, transitions) follows the accent / song colour (GPU hue shift; owner 2026-12-17: song colours = everything)
+[ -x /usr/lib64/qt6/bin/qsb ] || dnf5 install -y --setopt=install_weak_deps=False qt6-qtshadertools
+/usr/lib64/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 \
+    -o /usr/share/quickshell/dms/Shaders/qsb/ob_wallpaper_tint.frag.qsb /ctx/dms-patches/shaders/ob_wallpaper_tint.frag
+python3 /ctx/dms-patches/wallpaper-tint.py /usr/share/quickshell/dms
 
 ### VM testing of our own images (bcvk ephemeral: boots a bootc image straight from podman storage, rootless, KVM).
 # The release workflow VM-tests every :testing build before it reaches :latest; bcvk needs qemu + virtiofsd on the host.

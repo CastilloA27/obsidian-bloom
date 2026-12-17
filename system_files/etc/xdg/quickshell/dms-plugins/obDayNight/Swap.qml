@@ -28,7 +28,7 @@ PluginComponent {
     readonly property bool wantLight: mode === "day"
     property bool waitingTheme: false
     readonly property real soft: 160
-    readonly property color ring: mode === "day" ? "#C79BFF" : "#A020F0"
+    readonly property color ring: mode === "day" ? Qt.lighter(Theme.primary, 1.5) : Theme.primary   // follows the song colour too
     readonly property real maxR: {
         let m = 0;
         for (const s of Quickshell.screens) {

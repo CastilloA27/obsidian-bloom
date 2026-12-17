@@ -155,6 +155,9 @@ nm -D --defined-only /usr/lib64/obsidian-bloom/qt-max-refresh.so 2>/dev/null | g
 grep -q "id: obNeck" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
     && grep -q "obNeckHovered" /usr/share/quickshell/dms/Modules/DIsland/IslandController.qml \
     && pass "island liquid neck patched" || fail "island liquid neck patch missing"
+grep -q "ob_wallpaper_tint.frag.qsb" /usr/share/quickshell/dms/Modules/WallpaperBackground.qml \
+    && [ -s /usr/share/quickshell/dms/Shaders/qsb/ob_wallpaper_tint.frag.qsb ] \
+    && pass "wallpaper follows the accent (tint shader + patch)" || fail "wallpaper tint patch/shader missing"
 grep -q "border.color: obNeck.progress > 0.05" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
     && pass "island neck outline" || fail "island neck outline patch missing"
 grep -q "obRise.interval = 40 + Math.min(index, 12) \* 25" /usr/share/quickshell/dms/Modules/SurfaceWidgets/ApplicationItem.qml \
