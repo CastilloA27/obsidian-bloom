@@ -161,6 +161,16 @@ def dms_theme_back():
     dms_point_at(BASE_THEME)
 
 
+def apps_follow():
+    """kitty / GTK / Qt / KDE app themes: apply-mode renders them with the song colour while song-accent exists."""
+    try:
+        mode = (STATE / "mode").read_text().strip()
+    except OSError:
+        mode = "night"
+    subprocess.run(["/usr/libexec/obsidian-bloom/apply-mode", "day" if mode == "day" else "night"],
+                   capture_output=True, timeout=20)
+
+
 # ------------------------------------------------------------------ cover art
 
 def fetch_cover(url):
@@ -236,10 +246,12 @@ class Painter:
                 ACCENT_FILE.unlink(missing_ok=True)
                 hypr("OB.song_accent(nil)")   # exactly the theme's own colours again
                 dms_theme_back()
+                apps_follow()
             else:
                 # Hyprland reloads its config when DMS's theme changes; song-colors.lua re-applies this file on load
                 write_text(ACCENT_FILE, f"{hexs(target)} {hexs(second_stop(target))}\n")
                 dms_song_theme(target)        # DMS swaps once, at the end of the border fade
+                apps_follow()
                 if EXTRA_LUA:                 # testing copies don't survive that reload: load them again
                     time.sleep(2.5)
                     hypr_load_extra()
@@ -318,6 +330,7 @@ if __name__ == "__main__":
         ACCENT_FILE.unlink(missing_ok=True)
         hypr("OB.song_accent(nil)")
         dms_theme_back()
+        apps_follow()
         sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[1] == "--palette":     # debugging: ob-song-colors --palette cover.jpg
         c = palette(sys.argv[2])
