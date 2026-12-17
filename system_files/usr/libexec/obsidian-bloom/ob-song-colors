@@ -18,7 +18,8 @@ from pathlib import Path
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "obsidian-bloom"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "obsidian-bloom/covers"
 BRAND = (160, 32, 240)
-FADE_S, STEPS = 1.0, 12
+DMS_LAG_S = 0.55  # theme file -> DMS glide start / Hyprland reload (measured 2026-12-17)
+FADE_S, STEPS = 1.2, 30   # FADE_S = the shell's accent glide (accent-glide.py obAccentGlideMs)
 IDLE_BACK_S = 20
 BASE_THEME = Path("/usr/share/obsidian-bloom/themes/dms/theme.json")
 SONG_THEME = STATE / "dms-song-theme.json"
@@ -161,14 +162,22 @@ def dms_theme_back():
     dms_point_at(BASE_THEME)
 
 
-def apps_follow():
-    """kitty / GTK / Qt / KDE app themes: apply-mode renders them with the song colour while song-accent exists."""
+def apps_follow_async(target):
+    """Run apply-mode with the new colour (OB_SONG_ACCENT; the song-accent file is only written once the border fade
+    is done, so a Hyprland reload mid-fade can't jump the borders ahead) without holding up the fade."""
+    acc = "none" if target is None else f"{hexs(target)} {hexs(second_stop(target))}"
+    threading.Thread(target=apps_follow, args=(acc,), daemon=True).start()
+
+
+def apps_follow(acc=None):
+    """kitty / GTK / Qt / KDE app themes + folders: apply-mode renders them with the song colour."""
+    env = dict(os.environ, OB_SONG_ACCENT=acc) if acc else None
     try:
         mode = (STATE / "mode").read_text().strip()
     except OSError:
         mode = "night"
     subprocess.run(["/usr/libexec/obsidian-bloom/apply-mode", "day" if mode == "day" else "night"],
-                   capture_output=True, timeout=20)
+                   capture_output=True, timeout=20, env=env)
 
 
 # ------------------------------------------------------------------ cover art
@@ -231,29 +240,39 @@ class Painter:
         self.lock = threading.Lock()
 
     def fade_to(self, target):
+        """One clock for everything (owner 2026-12-17: all colour shifts must line up): the DMS theme swap starts
+        the shell's own 1.2 s glide (accent-glide.py: bar, dock, island, lock, wallpaper tint), the app themes
+        switch, and the Hyprland borders/glow fade over the same FADE_S from the same moment."""
         with self.lock:
             start = self.cur or BRAND
             end = target or BRAND
             if self.cur == target:
                 return
-            for i in range(1, STEPS + 1):
-                t = i / STEPS
-                t = t * t * (3 - 2 * t)      # smoothstep: no sudden jumps
-                c = tuple(a + (b - a) * t for a, b in zip(start, end))
+            if target is None:
+                dms_theme_back()
+            else:
+                dms_song_theme(target)
+            apps_follow_async(target)
+            # DMS picks the new theme file up ~0.5 s later (that's when the shell's glide starts) and Hyprland
+            # reloads its config with it, which would reset a fade already under way: start the borders then.
+            time.sleep(DMS_LAG_S)
+            t0 = time.monotonic()
+            while True:
+                t = min(1.0, (time.monotonic() - t0) / FADE_S)
+                k = 4 * t ** 3 if t < 0.5 else 1 - (-2 * t + 2) ** 3 / 2     # InOutCubic, same as the shell's glide
+                c = tuple(a + (b - a) * k for a, b in zip(start, end))
                 hypr(f'OB.song_accent("{hexs(c)}", "{hexs(second_stop(c))}")')
+                if t >= 1.0:
+                    break
                 time.sleep(FADE_S / STEPS)
             if target is None:
                 ACCENT_FILE.unlink(missing_ok=True)
                 hypr("OB.song_accent(nil)")   # exactly the theme's own colours again
-                dms_theme_back()
-                apps_follow()
             else:
                 # Hyprland reloads its config when DMS's theme changes; song-colors.lua re-applies this file on load
                 write_text(ACCENT_FILE, f"{hexs(target)} {hexs(second_stop(target))}\n")
-                dms_song_theme(target)        # DMS swaps once, at the end of the border fade
-                apps_follow()
                 if EXTRA_LUA:                 # testing copies don't survive that reload: load them again
-                    time.sleep(2.5)
+                    time.sleep(1.5)
                     hypr_load_extra()
             self.cur = target
 

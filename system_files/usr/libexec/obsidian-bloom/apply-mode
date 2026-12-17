@@ -10,12 +10,15 @@ mkdir -p "$STATE"
 # Song colours (ob-song-colors writes song-accent "RRGGBB RRGGBB" while one is on): render this mode's app
 # themes with the brand purples swapped for the song's, into the state dir, and link those instead.
 # Kitty follows live (SIGUSR1); GTK/Qt/KDE apps pick it up when they next open.
+# (ob-song-colors passes the colour it is fading to in OB_SONG_ACCENT: "RRGGBB RRGGBB", or "none")
 SONG=$STATE/song-theme
 rm -rf "$SONG"
-if [[ $(cat "$STATE/song-colors" 2>/dev/null) == on && -s $STATE/song-accent ]]; then
-    python3 - "$T" "$SONG" "$STATE/song-accent" <<'PY' && T=$SONG
+ACC=${OB_SONG_ACCENT:-$(cat "$STATE/song-accent" 2>/dev/null)}
+[[ $ACC == none ]] && ACC=
+if [[ $(cat "$STATE/song-colors" 2>/dev/null) == on && -n $ACC ]]; then
+    python3 - "$T" "$SONG" "$ACC" <<'PY' && T=$SONG
 import sys, pathlib, re
-src, dst, acc = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]).read_text().split()
+src, dst, acc = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3].split()
 a, b = acc[0].upper(), (acc[1] if len(acc) > 1 else acc[0]).upper()
 if not all(re.fullmatch(r"[0-9A-F]{6}", x) for x in (a, b)):
     sys.exit(1)
@@ -84,7 +87,28 @@ else
     rm -f "$SCHEMES/ObsidianBloomSong.colors"
 fi
 [[ -d /usr/share/icons/$icons ]] || icons=Papirus
+# Folders follow the accent (song colour, else the brand purple): one session theme over $icons, rewritten in
+# place per colour so running apps never lose it (see song-folders). Falls back to plain $icons on any trouble.
+base_icons=$icons
+accent=A020F0
+[[ $T == "$SONG" ]] && accent=${ACC%% *}
+if folders=$(/usr/libexec/obsidian-bloom/song-folders "$accent" "$icons" 2>/dev/null); then
+    icons=$folders
+else
+    rm -f "$STATE/song-folders"
+fi
 printf '# Written by apply-mode for the Obsidian Bloom session; do not edit\n[UiSettings]\nColorScheme=%s\n\n[Icons]\nTheme=%s\n' \
     "$scheme" "$icons" > "$STATE/kde-session/kdeglobals.tmp" && mv "$STATE/kde-session/kdeglobals.tmp" "$STATE/kde-session/kdeglobals"
 pkill -USR1 -x kitty 2>/dev/null || true                 # kitty reloads its config on SIGUSR1
-echo "$mode" > "$STATE/mode"
+echo "$mode" > "$STATE/mode"                             # (gtk-session below reads it)
+# Qt apps in this session (qt6ct): the icon theme follows the mode / song folders; qt6ct applies it live
+QT6CT=$CFG/qt6ct/qt6ct.conf
+if [[ -f $QT6CT ]] && grep -q '^icon_theme=\(Papirus\|Papirus-Dark\|ObsidianBloomFolders\|ObsidianBloomSong-[AB]\)$' "$QT6CT"; then  # only our own value
+    sed -i "s/^icon_theme=.*/icon_theme=$icons/" "$QT6CT"
+fi
+# running apps reload icons/colours: GTK through gsettings (gtk-session), KDE apps through KIconLoader/KGlobalSettings
+gsettings set org.gnome.desktop.interface icon-theme "$base_icons" 2>/dev/null   # same name again isn't a change:
+/usr/libexec/obsidian-bloom/gtk-session >/dev/null 2>&1                           # bounce so GTK apps reload it
+dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null
+dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:4 int32:0 2>/dev/null  # IconChanged
+dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:0 int32:0 2>/dev/null  # PaletteChanged

@@ -62,6 +62,8 @@ python3 /ctx/dms-patches/dock-liquid.py /usr/share/quickshell/dms
 /usr/lib64/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 \
     -o /usr/share/quickshell/dms/Shaders/qsb/ob_wallpaper_tint.frag.qsb /ctx/dms-patches/shaders/ob_wallpaper_tint.frag
 python3 /ctx/dms-patches/wallpaper-tint.py /usr/share/quickshell/dms
+# Accent changes glide together: one clock for the whole shell (owner 2026-12-17)
+python3 /ctx/dms-patches/accent-glide.py /usr/share/quickshell/dms
 
 ### VM testing of our own images (bcvk ephemeral: boots a bootc image straight from podman storage, rootless, KVM).
 # The release workflow VM-tests every :testing build before it reaches :latest; bcvk needs qemu + virtiofsd on the host.
