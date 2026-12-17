@@ -9,3 +9,6 @@ _build-*/**
 *_chunkah_*
 *_rpm-ostree_*
 plugins/*/*.so
+
+# Private working log (kept on the PC, never published)
+PROGRESS.md
