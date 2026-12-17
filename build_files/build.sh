@@ -56,6 +56,10 @@ python3 /ctx/dms-patches/lock-glow.py /usr/share/quickshell/dms
 # Dock reveal: icons rise one after another (SPEC #3 motion table, ~25 ms stagger)
 python3 /ctx/dms-patches/dock-stagger.py /usr/share/quickshell/dms
 
+### VM testing of our own images (bcvk ephemeral: boots a bootc image straight from podman storage, rootless, KVM).
+# The release workflow VM-tests every :testing build before it reaches :latest; bcvk needs qemu + virtiofsd on the host.
+dnf5 install -y --setopt=install_weak_deps=False qemu-kvm-core virtiofsd bcvk
+
 ### Apps, fonts, icons (Fedora repos)
 dnf5 install -y --setopt=install_weak_deps=False --skip-unavailable \
     kitty fish \
