@@ -113,11 +113,11 @@ grep -q 'FileChooser=kde' /etc/xdg/xdg-desktop-portal/hyprland-portals.conf && p
 rpm -q cups-pk-helper >/dev/null && pass "cups-pk-helper" || fail "cups-pk-helper missing"
 # Daily-usability additions (:testing)
 PL=/etc/xdg/quickshell/dms-plugins
-for p in obGameMode obStudyMode obBootWindows; do
+for p in obGameMode obStudyMode obBootWindows obWallpaper; do
     python3 -c "import json;d=json.load(open('$PL/$p/plugin.json'));assert d['type']=='widget' and 'control-center' in d['capabilities']" 2>/dev/null \
         && [ -f "$PL/$p/Tile.qml" ] && pass "control-center tile $p" || fail "control-center tile $p broken"
 done
-for x in /usr/libexec/obsidian-bloom/replay /usr/libexec/obsidian-bloom/install-flatpaks /usr/bin/obsidian-bloom-boot-windows; do
+for x in /usr/libexec/obsidian-bloom/wallpaper-style /usr/libexec/obsidian-bloom/replay /usr/libexec/obsidian-bloom/install-flatpaks /usr/bin/obsidian-bloom-boot-windows; do
     [ -x "$x" ] && bash -n "$x" && pass "script ok: $x" || fail "script missing/broken: $x"
 done
 grep -qx 'com.dec05eba.gpu_screen_recorder.*' /usr/share/obsidian-bloom/flatpaks.list && pass "flatpak app list" || fail "flatpak app list"

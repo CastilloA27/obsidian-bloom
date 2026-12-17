@@ -1,0 +1,12 @@
+{
+    "id": "obWallpaper",
+    "name": "Wallpaper",
+    "description": "Obsidian Bloom: cycle the animated wallpaper style (Fluid, Ink, Lava, Still); follows day/night and song colours",
+    "version": "0.1.0",
+    "author": "Obsidian Bloom",
+    "type": "widget",
+    "capabilities": ["control-center"],
+    "component": "./Tile.qml",
+    "icon": "wallpaper",
+    "permissions": ["process"]
+}

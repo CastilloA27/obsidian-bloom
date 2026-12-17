@@ -118,6 +118,12 @@
       "h": 1
     },
     {
+      "id": "plugin_obWallpaper",
+      "enabled": true,
+      "w": 2,
+      "h": 1
+    },
+    {
       "id": "doNotDisturb",
       "enabled": true,
       "w": 2,

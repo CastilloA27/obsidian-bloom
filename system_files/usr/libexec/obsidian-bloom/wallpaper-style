@@ -1,0 +1,37 @@
+#!/bin/bash
+# wallpaper-style [fluid|ink|lava|still|next]: switch to a bundled Obsidian Bloom wallpaper style,
+# keeping the current day/night half. No argument prints the current style.
+# Writes ~/.local/state/obsidian-bloom/wallpaper-style for the control-centre tile.
+set -u
+DIR=/usr/share/obsidian-bloom/wallpapers
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom
+STYLES=(fluid ink lava still)
+mode=$(cat "$STATE/mode" 2>/dev/null); [[ $mode == day ]] || mode=night
+
+file_for() {  # style -> path
+    [[ $1 == still ]] && echo "$DIR/obsidian-bloom-$mode.png" || echo "$DIR/obsidian-bloom-$1-$mode.mp4"
+}
+current() {
+    local cur; cur=$(dms ipc call wallpaper get 2>/dev/null) || cur=
+    case $cur in
+        "$DIR"/obsidian-bloom-day.*|"$DIR"/obsidian-bloom-night.*) echo still ;;
+        "$DIR"/obsidian-bloom-*-day.*|"$DIR"/obsidian-bloom-*-night.*)
+            local s=${cur#"$DIR"/obsidian-bloom-}; echo "${s%-*}" ;;
+        *) echo custom ;;
+    esac
+}
+
+want=${1:-}
+cur=$(current)
+if [[ -z $want ]]; then echo "$cur"; exit 0; fi
+if [[ $want == next ]]; then
+    want=${STYLES[0]}
+    for i in "${!STYLES[@]}"; do
+        [[ ${STYLES[$i]} == "$cur" ]] && want=${STYLES[$(( (i + 1) % ${#STYLES[@]} ))]}
+    done
+fi
+f=$(file_for "$want")
+[[ -f $f ]] || { echo "no such style: $want" >&2; exit 1; }
+dms ipc call wallpaper set "$f" >/dev/null 2>&1 || exit 1
+mkdir -p "$STATE"; echo "$want" > "$STATE/wallpaper-style"
+echo "$want"
