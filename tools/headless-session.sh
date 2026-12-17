@@ -42,6 +42,8 @@ start)
     cp "$REPO/system_files/usr/share/obsidian-bloom/dms/"{settings,plugin_settings}.json "$T/.config/dms/"
     cp "$REPO/system_files/usr/share/obsidian-bloom/dms/session.json" "$T/.local/state/dms/"
     sed -i 's/"DP-2"/"WAYLAND-1"/g' "$T/.config/dms/settings.json"   # the test screen stands in for the Acer
+    # nobody types in the test session: no idle lock / screen-off (DMS locked it mid-test)
+    python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d.update(acLockTimeout=0, acMonitorTimeout=0, acSuspendTimeout=0, batteryLockTimeout=0, batteryMonitorTimeout=0); json.dump(d, open(p, "w"), indent=2)' "$T/.config/dms/settings.json"
     # the repo's DMS plugins (bulge, desktop icons, …) as user plugins, so they win over the installed copies
     mkdir -p "$T/.config/dms/plugins"; cp -a "$REPO/system_files/etc/xdg/quickshell/dms-plugins/." "$T/.config/dms/plugins/"
     # repo's Hyprland config, with the session-start block cut down to "start DMS"
