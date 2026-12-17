@@ -37,7 +37,9 @@ sub("        Item {\n            id: root\n            anchors.fill: parent\n",
     "            Behavior on obShift { NumberAnimation { id: obShiftAnim; duration: 1400; easing.type: Easing.InOutCubic } }\n"
     "            Behavior on obSat { NumberAnimation { id: obSatAnim; duration: 1400; easing.type: Easing.InOutCubic } }\n"
     "            readonly property bool obTintGliding: obShiftAnim.running || obSatAnim.running\n"
-    "            readonly property bool obTinted: Math.abs(obShift) > 0.002 || Math.abs(obSat - 1) > 0.01\n"
+    "            // only our own (purple) wallpapers: a picture the owner picked keeps its colours\n"
+    "            readonly property bool obTinted: root.wallpaperSource.startsWith(\"/usr/share/obsidian-bloom/wallpapers/\")\n"
+    "                                             && (Math.abs(obShift) > 0.002 || Math.abs(obSat - 1) > 0.01)\n"
     "            layer.enabled: obTinted\n"
     "            layer.effect: ShaderEffect {\n"
     "                property real hueShift: root.obShift\n"
@@ -45,5 +47,27 @@ sub("        Item {\n            id: root\n            anchors.fill: parent\n",
     "                fragmentShader: Qt.resolvedUrl(\"../Shaders/qsb/ob_wallpaper_tint.frag.qsb\")\n"
     "            }\n")
 
+f.write_text(s)
+
+# The lock screen draws the wallpaper itself: same tint there.
+f = root / "Modules/Lock/LockScreenBackground.qml"
+s = f.read_text()
+sub("Item {\n    id: root\n    property string screenName: \"\"\n",
+    "Item {\n    id: root\n    property string screenName: \"\"\n"
+    "\n"
+    "    // ---- Obsidian Bloom: lock wallpaper follows the accent (see WallpaperBackground) ----\n"
+    "    readonly property color obBrand: \"#A020F0\"\n"
+    "    readonly property real obShift: {\n"
+    "        const d = Theme.primary.hsvHue - obBrand.hsvHue;\n"
+    "        return Theme.primary.hsvSaturation < 0.08 ? 0 : d - Math.round(d);\n"
+    "    }\n"
+    "    readonly property real obSat: Math.max(0, Math.min(1.25, Theme.primary.hsvSaturation / obBrand.hsvSaturation))\n"
+    "    layer.enabled: (wallpaperBackground.wallpaperSource || \"\").toString().indexOf(\"/usr/share/obsidian-bloom/wallpapers/\") >= 0\n"
+    "                   && (Math.abs(obShift) > 0.002 || Math.abs(obSat - 1) > 0.01)\n"
+    "    layer.effect: ShaderEffect {\n"
+    "        property real hueShift: root.obShift\n"
+    "        property real satScale: root.obSat\n"
+    "        fragmentShader: Qt.resolvedUrl(\"../../Shaders/qsb/ob_wallpaper_tint.frag.qsb\")\n"
+    "    }\n")
 f.write_text(s)
 print("wallpaper-tint: ok")

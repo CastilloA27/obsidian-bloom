@@ -156,6 +156,7 @@ grep -q "id: obNeck" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qm
     && grep -q "obNeckHovered" /usr/share/quickshell/dms/Modules/DIsland/IslandController.qml \
     && pass "island liquid neck patched" || fail "island liquid neck patch missing"
 grep -q "ob_wallpaper_tint.frag.qsb" /usr/share/quickshell/dms/Modules/WallpaperBackground.qml \
+    && grep -q "ob_wallpaper_tint.frag.qsb" /usr/share/quickshell/dms/Modules/Lock/LockScreenBackground.qml \
     && [ -s /usr/share/quickshell/dms/Shaders/qsb/ob_wallpaper_tint.frag.qsb ] \
     && pass "wallpaper follows the accent (tint shader + patch)" || fail "wallpaper tint patch/shader missing"
 grep -q "border.color: obNeck.progress > 0.05" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
