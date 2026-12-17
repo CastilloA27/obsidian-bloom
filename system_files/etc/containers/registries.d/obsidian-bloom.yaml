@@ -1,0 +1,3 @@
+docker:
+  ghcr.io/castilloa27/obsidian-bloom:
+    use-sigstore-attachments: true

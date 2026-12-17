@@ -84,6 +84,7 @@ FONTS=$(fc-list : family)   # captured first: grep -q on a pipe trips pipefail v
 grep -qi 'Outfit' <<<"$FONTS" && pass "Outfit font" || fail "Outfit font missing"
 grep -qi 'Inter' <<<"$FONTS" && pass "Inter font" || fail "Inter font missing"
 [ -d /usr/share/icons/Bibata-Modern-Classic ] && pass "Bibata cursor" || fail "Bibata cursor missing"
+python3 -c 'import json; e=json.load(open("/etc/containers/policy.json"))["transports"]["docker"]["ghcr.io/castilloa27/obsidian-bloom"][0]; assert e["type"]=="sigstoreSigned"' && [ -s /etc/pki/containers/obsidian-bloom.pub ] && pass "signature policy for our image" || fail "no sigstore policy for ghcr.io/castilloa27/obsidian-bloom"
 [ -f /usr/share/icons/Papirus-Dark/index.theme ] && pass "Papirus-Dark icons" || fail "Papirus-Dark missing (qt6ct + tokens use it)"
 [ "$(readlink /usr/share/icons/Papirus/48x48/places/folder.svg)" = folder-obsidian.svg ] && grep -qi a020f0 /usr/share/icons/Papirus/48x48/places/folder-obsidian.svg && pass "accent folder icons" || fail "folder icons not recoloured (papirus-obsidian-folders.sh)"
 for m in night day; do grep -q "^accent = rgba(A020F0" /usr/share/obsidian-bloom/themes/$m/hyprtoolkit.conf 2>/dev/null && pass "hyprtoolkit theme ($m)" || fail "hyprtoolkit theme ($m) missing"; done

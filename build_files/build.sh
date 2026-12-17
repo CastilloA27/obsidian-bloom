@@ -86,6 +86,18 @@ tar -xJf /tmp/bibata-ice.tar.xz -C /usr/share/icons/
 bash /ctx/papirus-obsidian-folders.sh /usr/share/icons
 gtk-update-icon-cache -f /usr/share/icons/Papirus /usr/share/icons/Papirus-Dark 2>/dev/null || true
 
+### Image signatures: let `bootc switch ostree-image-signed:docker://ghcr.io/castilloa27/obsidian-bloom:…` verify our
+### cosign signature (same pattern as uBlue's own entry; the public key + registries.d file come from system_files)
+python3 - <<'EOF'
+import json
+p = "/etc/containers/policy.json"
+d = json.load(open(p))
+d.setdefault("transports", {}).setdefault("docker", {})["ghcr.io/castilloa27/obsidian-bloom"] = [{
+    "type": "sigstoreSigned", "keyPaths": ["/etc/pki/containers/obsidian-bloom.pub"],
+    "signedIdentity": {"type": "matchRepository"}}]
+json.dump(d, open(p, "w"), indent=2)
+EOF
+
 ### Session: Obsidian Bloom (Hyprland + DMS) next to the untouched KDE session
 chmod 755 /usr/bin/obsidian-bloom-session
 # Hide the plain Hyprland sessions: they start stock tiling Hyprland with no shell
