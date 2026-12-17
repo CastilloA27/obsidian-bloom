@@ -388,5 +388,7 @@
   "lockScreenFontFamily": "Outfit",
   "lockDateFormat": "dddd, MMMM d",
   "soundVolumeChanged": false,
-  "soundLogin": true
+  "soundLogin": true,
+  "customPowerActionReboot": "/usr/libexec/obsidian-bloom/ob-graceful-power reboot",
+  "customPowerActionPowerOff": "/usr/libexec/obsidian-bloom/ob-graceful-power poweroff"
 }

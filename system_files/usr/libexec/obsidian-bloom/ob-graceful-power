@@ -1,0 +1,39 @@
+#!/bin/bash
+# Obsidian Bloom: restart / shut down without losing work (DMS power menu: customPowerActionReboot / PowerOff).
+# 1. Ask every window to close, exactly like clicking its X (apps can save, or ask "save changes?").
+# 2. Wait up to 25 s for them to go.
+# 3. Anything still open (usually a save dialog) -> cancel and say which app is waiting. Nothing is ever killed here.
+# 4. Then reboot / power off; systemd stops the remaining background apps (tray apps, services) with SIGTERM.
+#   ob-graceful-power reboot|poweroff [--dry-run]
+set -u
+action="${1:-}"; dry="${2:-}"
+case "$action" in reboot|poweroff) ;; *) echo "usage: $0 reboot|poweroff [--dry-run]" >&2; exit 2 ;; esac
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/ob-graceful-power.lock"
+flock -n 9 || exit 0   # already running (double click)
+
+say() { notify-send -a "Obsidian Bloom" -i system-reboot "$1" "$2" 2>/dev/null || true; }
+windows() { hyprctl clients -j 2>/dev/null | jq -r '.[] | select(.mapped) | "\(.address)\t\(.class)\t\(.title)"'; }
+
+list="$(windows)"
+if [[ "$dry" == "--dry-run" ]]; then
+  echo "would close $(grep -c . <<<"$list") window(s), then systemctl $action:"; cut -f2,3 <<<"$list"; exit 0
+fi
+
+[[ -n "$list" ]] && say "$( [[ $action == reboot ]] && echo Restarting || echo Shutting\ down )…" "Closing your apps first so they can save."
+while IFS=$'\t' read -r addr _ _; do
+  [[ -n "$addr" ]] && hyprctl dispatch "hl.dsp.window.close({ window = \"address:$addr\" })" >/dev/null 2>&1
+done <<<"$list"
+
+for _ in $(seq 50); do
+  [[ -z "$(windows)" ]] && break
+  sleep 0.5
+done
+
+left="$(windows)"
+if [[ -n "$left" ]]; then
+  apps="$(cut -f2 <<<"$left" | sort -u | paste -sd ', ')"
+  say "$( [[ $action == reboot ]] && echo Restart || echo Shutdown ) cancelled" "Still open (probably asking to save): $apps. Deal with it, then try again."
+  exit 1
+fi
+
+exec systemctl "$action"
