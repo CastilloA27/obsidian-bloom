@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Shapes
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
 import qs.Common
@@ -20,8 +19,8 @@ PluginComponent {
     // Approved motion (motion/motion.json): dock-in 350 ms spring, dock-out 250 ms ease-in, idle 7000 ms
     // OB_SLOWMO=<n> (test sessions only) slows the reveal/hide n times, for recording preview GIFs frame by frame
     readonly property real slow: Math.max(1, Number(Quickshell.env("OB_SLOWMO")) || 1)
-    readonly property int tIn: 380 * slow
-    readonly property int tOut: 260 * slow
+    readonly property int tIn: 420 * slow
+    readonly property int tOut: 280 * slow
     readonly property int tIdle: 7000
 
     Variants {
@@ -63,39 +62,44 @@ PluginComponent {
                 return false;
             }
             readonly property real cx: geom ? geom.cx : width / 2
-            readonly property real dockW: geom ? geom.w : 420
+            readonly property real dockW: (geom ? geom.w : 420) + 20   // 10 px of glass beyond the outer icons
             readonly property real dockH: geom ? Math.min(geom.h, height - 30) : 76
 
-            // 0 = resting bulge, 1 = dock body; OutBack overshoots past 1 (the outline stretches up, a bit narrower)
-            property real t: dockShown ? 1 : 0
-            Behavior on t {
+            // p runs linearly 0 -> 1 (reveal) or 1 -> 0 (hide); each dimension has its own curve (Gemini frames):
+            // height first, with a springy overshoot (tall narrow dome), width later (it spreads into the dock),
+            // corners flatten last. Hiding runs the same path backwards: the body narrows into a dome and sinks.
+            property real p: dockShown ? 1 : 0
+            Behavior on p {
                 NumberAnimation {
                     duration: win.dockShown ? root.tIn : root.tOut
-                    easing.type: win.dockShown ? Easing.OutBack : Easing.InCubic
-                    easing.overshoot: 1.5
+                    easing.type: win.dockShown ? Easing.Linear : Easing.InQuad
                 }
             }
 
             function clamp01(x) { return Math.max(0, Math.min(1, x)); }
             function smooth(x) { x = clamp01(x); return x * x * (3 - 2 * x); }
             function lerp(a, b, k) { return a + (b - a) * k; }
+            function outBack(x) { x = clamp01(x); const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
+            function outCubic(x) { x = clamp01(x); return 1 - Math.pow(1 - x, 3); }
 
-            // ---- outline geometry (window coords; base B = bottom edge) ----
-            readonly property real u: clamp01(t)
-            readonly property real over: Math.max(0, t - 1)
-            readonly property real B: height
-            // height leads (tall narrow dome first), width follows, corners flatten last
-            readonly property real hNow: lerp(16, dockH, smooth(u * 1.6)) + over * dockH * 0.8
-            readonly property real wNow: Math.max(40, lerp(120, dockW, smooth((u - 0.12) / 0.88)) - over * dockW * 0.3)
+            // ---- outline geometry (window coords; baseY = bottom edge) ----
+            readonly property real u: clamp01(p)
+            readonly property real baseY: height - 3   // the edge line sits just above the screen edge, fully visible
+            readonly property real hp: outBack(p / 0.62)
+            readonly property real wp: outCubic((p - 0.22) / 0.78)
+            readonly property real flat: smooth((p - 0.42) / 0.58)
+            readonly property real hNow: Math.max(4, lerp(15, dockH, hp))
+            readonly property real wNow: lerp(110, dockW, wp)
             readonly property real cornerFinal: Math.min(dockH * 0.42, 34)
-            readonly property real flat: smooth((u - 0.4) / 0.6)
-            readonly property real rx: Math.min(wNow / 2, lerp(lerp(40, wNow / 2, smooth(u * 2.2)), cornerFinal, flat))
-            readonly property real fx: lerp(40, 18, smooth(u * 1.5))
-            readonly property real fy: Math.min(hNow / 2, lerp(8, 18, smooth(u * 1.5)))
-            readonly property real ry: Math.max(0, Math.min(hNow - fy, lerp(lerp(8, hNow * 0.8, smooth(u * 2.2)), cornerFinal, flat)))
+            // fillets: soft and wide at rest (a smooth hump), still generous on the open dock
+            readonly property real fx: lerp(44, 30, smooth(u * 1.4))
+            readonly property real fy: Math.min(hNow * 0.5, lerp(7, 24, smooth(u * 1.4)))
+            // corners: fully round while it's a dome, then the dock's radius
+            readonly property real rx: Math.min(wNow / 2, lerp(wNow / 2, cornerFinal, flat))
+            readonly property real ry: Math.max(0, Math.min(hNow - fy, lerp(hNow - fy, cornerFinal, flat)))
             readonly property real xl: cx - wNow / 2
             readonly property real xr: cx + wNow / 2
-            readonly property real top: B - hNow
+            readonly property real top: baseY - hNow
             readonly property real leg: 90
             readonly property real k: 0.55
 
@@ -136,7 +140,7 @@ PluginComponent {
 
             // One path, used for the glass body (filled) and the rim (stroked, faded out along the legs)
             readonly property string outline: {
-                const B = win.B, xl = win.xl, xr = win.xr, T = win.top;
+                const B = win.baseY, xl = win.xl, xr = win.xr, T = win.top;
                 const fx = win.fx, fy = win.fy, rx = win.rx, ry = win.ry, L = win.leg, k = win.k;
                 return `M ${xl - fx - L} ${B} L ${xl - fx} ${B}`
                     + ` C ${xl - fx + k * fx} ${B} ${xl} ${B - fy + k * fy} ${xl} ${B - fy}`
@@ -157,7 +161,7 @@ PluginComponent {
                     strokeWidth: -1
                     fillGradient: LinearGradient {
                         x1: 0; y1: win.top
-                        x2: 0; y2: win.B
+                        x2: 0; y2: win.baseY
                         GradientStop { position: 0; color: Theme.withAlpha(Qt.lighter(Theme.hostSurface, 1.5), 0.9) }
                         GradientStop { position: 0.35; color: Theme.withAlpha(Theme.hostSurface, 0.86) }
                         GradientStop { position: 1; color: Theme.withAlpha(Theme.hostSurface, 0.92) }
@@ -166,58 +170,68 @@ PluginComponent {
                 }
             }
 
-            // Rim: a soft wide glow + a thin bright line, both fading out along the legs
-            Item {
-                id: rim
+            // Rim: a soft wide glow + a thin bright line along the outline (fillet to fillet) ...
+            readonly property string rimPath: {
+                const B = win.baseY, xl = win.xl, xr = win.xr, T = win.top;
+                const fx = win.fx, fy = win.fy, rx = win.rx, ry = win.ry, k = win.k;
+                return `M ${xl - fx} ${B}`
+                    + ` C ${xl - fx + k * fx} ${B} ${xl} ${B - fy + k * fy} ${xl} ${B - fy}`
+                    + ` L ${xl} ${T + ry}`
+                    + ` C ${xl} ${T + ry - k * ry} ${xl + rx - k * rx} ${T} ${xl + rx} ${T}`
+                    + ` L ${xr - rx} ${T}`
+                    + ` C ${xr - rx + k * rx} ${T} ${xr} ${T + ry - k * ry} ${xr} ${T + ry}`
+                    + ` L ${xr} ${B - fy}`
+                    + ` C ${xr} ${B - fy + k * fy} ${xr + fx - k * fx} ${B} ${xr + fx} ${B}`;
+            }
+            Shape {
                 anchors.fill: parent
-                visible: false
-                layer.enabled: true
-                Shape {
-                    anchors.fill: parent
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath {
-                        fillColor: "transparent"
-                        strokeColor: Theme.withAlpha(Theme.primary, 0.22)
-                        strokeWidth: 7
-                        capStyle: ShapePath.RoundCap
-                        joinStyle: ShapePath.RoundJoin
-                        PathSvg { path: win.outline }
-                    }
-                    ShapePath {
-                        fillColor: "transparent"
-                        strokeColor: Theme.withAlpha(Qt.lighter(Theme.primary, 1.25), 0.95)
-                        strokeWidth: 1.6
-                        capStyle: ShapePath.RoundCap
-                        PathSvg { path: win.outline }
-                    }
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: Theme.withAlpha(Theme.primary, 0.25)
+                    strokeWidth: 7
+                    capStyle: ShapePath.FlatCap
+                    joinStyle: ShapePath.RoundJoin
+                    PathSvg { path: win.rimPath }
+                }
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: Theme.withAlpha(Qt.lighter(Theme.primary, 1.3), 0.95)
+                    strokeWidth: 1.6
+                    capStyle: ShapePath.FlatCap
+                    PathSvg { path: win.rimPath }
                 }
             }
-            Item {
-                id: rimFade
-                anchors.fill: parent
-                visible: false
-                layer.enabled: true
-                Rectangle {
-                    readonly property real span: win.wNow / 2 + win.fx + win.leg
-                    x: win.cx - span
-                    width: span * 2
-                    height: parent.height
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0; color: "transparent" }
-                        GradientStop { position: 0.5 - (win.wNow / 2 + win.fx * 0.3) / (2 * parent.span); color: "white" }
-                        GradientStop { position: 0.5 + (win.wNow / 2 + win.fx * 0.3) / (2 * parent.span); color: "white" }
-                        GradientStop { position: 1; color: "transparent" }
+            // ... and the edge line continuing left and right from the fillets, fading out
+            Repeater {
+                model: [-1, 1]
+                Item {
+                    id: legItem
+                    required property int modelData
+                    readonly property bool isRight: modelData > 0
+                    width: win.leg + 40
+                    height: 8
+                    x: isRight ? win.xr + win.fx : win.xl - win.fx - width
+                    y: win.baseY - height / 2
+                    Rectangle {   // glow
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: Theme.withAlpha(Theme.primary, legItem.isRight ? 0.25 : 0) }
+                            GradientStop { position: 1; color: Theme.withAlpha(Theme.primary, legItem.isRight ? 0 : 0.25) }
+                        }
+                    }
+                    Rectangle {   // line
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
+                        height: 1.6
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: Theme.withAlpha(Qt.lighter(Theme.primary, 1.3), legItem.isRight ? 0.95 : 0) }
+                            GradientStop { position: 1; color: Theme.withAlpha(Qt.lighter(Theme.primary, 1.3), legItem.isRight ? 0 : 0.95) }
+                        }
                     }
                 }
-            }
-            MultiEffect {
-                anchors.fill: parent
-                source: rim
-                maskEnabled: true
-                maskSource: rimFade
-                maskThresholdMin: 0
-                maskSpreadAtMin: 1
             }
         }
     }

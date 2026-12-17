@@ -33,12 +33,14 @@ LIQUID_PROPS = r"""    readonly property string _dockScreenName: dock.modelData 
     readonly property bool obLiquid: !dock.isVertical && dock.config.position === SettingsData.Position.Bottom
         && !usesConnectedFrameChrome && dock._dockScreenName !== ""
         && !!(ConnectedModeState.obLiquidHost && ConnectedModeState.obLiquidHost[dock._dockScreenName])
+    // the icon row sits this far above the screen edge, inside the outline (DMS's own margin is spent by the hidden slide)
+    readonly property real obLift: 12
     readonly property real obSlow: Math.max(1, Number(Quickshell.env("OB_SLOWMO")) || 1)   // test sessions only
-    // icons: fade in once the outline has risen (~120 ms in), fade out first when hiding
+    // icons: fade in once the outline has nearly finished widening (~230 ms in), fade out first when hiding
     property real obIconAlpha: dock.reveal ? 1 : 0
     Behavior on obIconAlpha {
         SequentialAnimation {
-            PauseAnimation { duration: (dock.reveal ? 120 : 0) * dock.obSlow }
+            PauseAnimation { duration: (dock.reveal ? 230 : 0) * dock.obSlow }
             NumberAnimation { duration: (dock.reveal ? 200 : 110) * dock.obSlow; easing.type: dock.reveal ? Easing.OutCubic : Easing.InQuad }
         }
     }
@@ -57,7 +59,7 @@ patch("Modules/Dock/DockBody.qml", [
     ('    readonly property string _dockScreenName: dock.modelData ? dock.modelData.name : (dock.screen ? dock.screen.name : "")\n', LIQUID_PROPS, 1),
     # no slide: the outline does the motion
     ("                        if (dock.reveal)\n                            return 0;\n                        if (dock.usesConnectedFrameChrome) {\n                            const retractDist = dockBackground.height",
-     "                        if (dock.reveal || dock.obLiquid)\n                            return 0;\n                        if (dock.usesConnectedFrameChrome) {\n                            const retractDist = dockBackground.height", 1),
+     "                        if (dock.obLiquid)\n                            return -dock.obLift;\n                        if (dock.reveal)\n                            return 0;\n                        if (dock.usesConnectedFrameChrome) {\n                            const retractDist = dockBackground.height", 1),
     ("                opacity: dock.startupRevealDone ? 1 : 0\n",
      "                opacity: (dock.startupRevealDone ? 1 : 0) * (dock.obLiquid ? dock.obIconAlpha : 1)\n", 1),
     # no DMS body / border / blur

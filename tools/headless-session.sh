@@ -32,7 +32,7 @@ start)
     if ! parent_up; then
         mkdir -p "$BASE/kwin-home"
         rm -f "$RT/ob-headless-0" "$RT/ob-headless-0.lock"   # stale from an earlier run (no KWin is using them)
-        setsid -f dbus-run-session -- env -i HOME="$BASE/kwin-home" USER="$USER" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$RT" \
+        setsid -f dbus-run-session -- env -i HOME="$BASE/kwin-home" USER="$USER" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$RT" ${OB_KWIN_COMPOSE:+KWIN_COMPOSE=$OB_KWIN_COMPOSE} \
             kwin_wayland --virtual --width 1920 --height 1080 --socket ob-headless-0 > "$BASE/parent.log" 2>&1 < /dev/null
         for _ in $(seq 20); do [ -S "$RT/ob-headless-0" ] && break; sleep 0.5; done
         echo ob-headless-0 > "$PSOCKF"
@@ -67,7 +67,7 @@ EOF
     before=$(ls "$RT/hypr" 2>/dev/null | sort)
     setsid -f dbus-run-session -- env -i HOME="$T" USER="$USER" LOGNAME="$USER" LANG="${LANG:-en_US.UTF-8}" \
         PATH="/usr/local/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY="$(cat "$PSOCKF")" \
-        XDG_CURRENT_DESKTOP="Hyprland:Obsidian" XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland OB_SLOWMO="${OB_SLOWMO:-1}" \
+        XDG_CURRENT_DESKTOP="Hyprland:Obsidian" XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland OB_SLOWMO="${OB_SLOWMO:-1}" AQ_NO_MODIFIERS=1 ${OB_WLDEBUG:+WAYLAND_DEBUG=client} \
         Hyprland --config "$T/.config/hypr/hyprland.lua" > "$BASE/hyprland.log" 2>&1 < /dev/null
     for _ in $(seq 40); do
         new=$(comm -13 <(echo "$before") <(ls "$RT/hypr" 2>/dev/null | sort) | head -1)
