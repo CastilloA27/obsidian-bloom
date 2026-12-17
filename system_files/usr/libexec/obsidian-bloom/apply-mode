@@ -7,10 +7,6 @@ T=/usr/share/obsidian-bloom/themes/$mode
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}
 mkdir -p "$STATE"
-if [[ ${1:-} == --qt-nudge ]]; then  # ob-song-colors: rewrite qt6ct.conf so Qt apps re-apply it (qt6ct does ~3.3 s later)
-    [[ -f $CFG/qt6ct/qt6ct.conf ]] && touch "$CFG/qt6ct/qt6ct.conf"   # in place: qt6ct's watcher misses a replaced file
-    exit 0
-fi
 if [[ ${1:-} == --reload ]]; then   # ob-song-colors: only the "apps, pick it up now" step (see reload_apps below)
     eval "$(sed -n '/^reload_apps() {/,/^}/p' "$0")"
     reload_apps

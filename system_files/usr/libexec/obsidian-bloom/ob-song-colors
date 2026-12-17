@@ -19,7 +19,8 @@ STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "obsidian-bloom/covers"
 BRAND = (160, 32, 240)
 DMS_LAG_S = 0.55  # theme file -> DMS glide start / Hyprland reload (measured 2026-12-17)
-QT6CT_LAG_S = 3.3  # qt6ct.conf rewrite -> Qt apps re-apply it (Dolphin sidebar folders; measured 2026-12-17)
+# (Qt apps via qt6ct, e.g. Dolphin's sidebar, re-apply ~3.3 s after DMS rewrites qt6ct/colors/matugen.conf on the
+#  swap: ~2.5 s after the glide. Open Dolphin views keep their drawn folders until reopened. Measured 2026-12-17.)
 RELOAD_LAG_S = 0.3  # apply-mode --reload -> desktop icons/kitty show it
 FADE_S, STEPS = 1.2, 30   # FADE_S = the shell's accent glide (accent-glide.py obAccentGlideMs)
 IDLE_BACK_S = 20
@@ -267,11 +268,6 @@ class Painter:
             if self.cur == target:
                 return
             apps_prepare(target)              # app themes + folder icons built first (~1 s), nothing switches yet
-            # qt6ct re-applies (and Dolphin's sidebar redraws its folders) QT6CT_LAG_S after apply-mode rewrote
-            # qt6ct.conf; start the glide so that lands on its midpoint, together with everything else
-            time.sleep(0.5)                   # let qt6ct settle after apply-mode's own writes
-            subprocess.run([APPLY_MODE, "--qt-nudge"], capture_output=True, timeout=5)
-            time.sleep(max(0.0, QT6CT_LAG_S - (DMS_LAG_S + FADE_S / 2)))
             if target is None:
                 dms_theme_back()
             else:
