@@ -13,7 +13,9 @@ import sys
 
 import numpy as np
 
-W, H = 1920, 1080
+# 960x540: the flow is soft, so DMS upscaling it is invisible, and three monitors each decoding + drawing a
+# 1080p stream cost DMS ~27% of a core vs ~20% at 540p (measured live, 2026-12-16). Files are 4x smaller too.
+W, H = 960, 540
 FPS, SECONDS = 30, 24
 FRAMES = FPS * SECONDS
 TAU = 2 * np.pi
