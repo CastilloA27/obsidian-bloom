@@ -276,6 +276,7 @@ hl.bind(mod .. " + V",      hl.dsp.exec_cmd("dms ipc call clipboard toggle"), { 
 hl.bind(mod .. " + L",      hl.dsp.exec_cmd("dms ipc call lock lock"), { description = "Lock screen" })
 hl.bind(mod .. " + X",      hl.dsp.exec_cmd("dms ipc call powermenu toggle"), { description = "Power menu" })
 hl.bind("ALT + F4",         hl.dsp.window.close(), { description = "Close window" })
+hl.bind(mod .. " + W",      hl.dsp.window.close(), { description = "Close window" })
 -- Screenshots (Windows-style); saved to ~/Pictures/Screenshots and copied to the clipboard by DMS
 hl.bind("Print",              hl.dsp.exec_cmd("sh -c 'dms screenshot full && /usr/libexec/obsidian-bloom/ob-sound screenshot'"), { description = "Screenshot: whole screen" })
 hl.bind("SUPER + SHIFT + S",  hl.dsp.exec_cmd("sh -c 'dms screenshot region && /usr/libexec/obsidian-bloom/ob-sound screenshot'"), { description = "Screenshot: pick an area" })
