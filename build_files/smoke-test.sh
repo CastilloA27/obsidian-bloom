@@ -170,7 +170,9 @@ import importlib.machinery, importlib.util
 l = importlib.machinery.SourceFileLoader("ob_mcp", "/usr/libexec/obsidian-bloom/ob-mcp")
 m = importlib.util.module_from_spec(importlib.util.spec_from_loader("ob_mcp", l)); l.exec_module(m); m.main()' 2>/dev/null)
 # ...and started directly by anything else (here: this shell) it refuses
-HOME=$(mktemp -d) timeout 20 /usr/libexec/obsidian-bloom/ob-mcp </dev/null 2>&1 | grep -q "refusing to run" \
+# (capture first: the refusal exits 1, which pipefail would turn into a false failure of the whole pipeline)
+REFUSAL=$(HOME=$(mktemp -d) timeout 20 /usr/libexec/obsidian-bloom/ob-mcp </dev/null 2>&1)
+grep -q "refusing to run" <<<"$REFUSAL" \
     && pass "ob-mcp refuses non-Claude callers" || fail "ob-mcp ran for a non-Claude caller"
 python3 -I -c '
 import json, sys
