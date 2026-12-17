@@ -21,6 +21,12 @@ end
 -- Title bar base colours per mode (same RGB as themes/<mode>/hypr-colors.lua; only the alpha changes)
 local BAR = { night = { rgb = "17141D", alpha = "d1", frosted = "9e" }, day = { rgb = "FFFFFF", alpha = "c7", frosted = "99" } }
 local GLOW = { night = "rgba(A020F054)", day = "rgba(C9A6F273)" }
+-- Glow colours follow the song when song colours are on (song-colors.lua sets OB.song_rgb = "RRGGBB")
+local function glow()
+    if OB.song_rgb then return "rgba(" .. OB.song_rgb .. (mode() == "day" and "73" or "54") .. ")" end
+    return GLOW[mode()]
+end
+local function faint() return "rgba(" .. (OB.song_rgb or "A020F0") .. "1f)" end
 
 local function hyprbars(cfg)
     if hl.plugin and hl.plugin.hyprbars then hl.config({ plugin = { hyprbars = cfg } }) end
@@ -29,7 +35,7 @@ end
 -- id, name, description, default, apply(on)
 OB.EFFECTS = {
     { id = "focus_glow", name = "Glow around the focused window", desc = "Purple light around the window you're using.", default = true,
-      apply = function(on) hl.config({ decoration = { shadow = { color = on and GLOW[mode()] or "rgba(00000066)" } } }) end },
+      apply = function(on) hl.config({ decoration = { shadow = { color = on and glow() or "rgba(00000066)" } } }) end },
     { id = "dim_inactive", name = "Dim unfocused windows", desc = "Windows you're not using are slightly darker.", default = true,
       apply = function(on) hl.config({ decoration = { dim_inactive = on } }) end },
     { id = "bloom_open", name = "Bloom when windows open", desc = "Windows grow in with a soft spring instead of just fading in.", default = true,
@@ -55,7 +61,12 @@ OB.EFFECTS = {
               color_inactive = mode() == "day" and "rgba(FFFFFF33)" or "rgba(FFFFFF10)" } } })
       end },
     { id = "faint_glow_all", name = "Faint glow on every window", desc = "Unfocused windows get a faint purple halo so they don't vanish on black.", default = true,
-      apply = function(on) hl.config({ decoration = { shadow = { color_inactive = on and "rgba(A020F01f)" or "rgba(00000066)" } } }) end },
+      apply = function(on) hl.config({ decoration = { shadow = { color_inactive = on and faint() or "rgba(00000066)" } } }) end },
+    { id = "song_colors", name = "Colours follow the music", desc = "Borders, glow, bar and dock take the colour of the album art that's playing (Voltage or any player). Holds still in Game Mode.", default = false,
+      apply = function(on)   -- the ob-song-colors service reads this switch live
+          local f = io.open(STATE .. "/song-colors", "w")
+          if f then f:write(on and "on\n" or "off\n"); f:close() end
+      end },
     { id = "acrylic_noise", name = "Acrylic grain", desc = "Fine grain in frosted glass, like Windows' acrylic.", default = false,
       apply = function(on) hl.config({ decoration = { blur = { noise = on and 0.045 or 0.0117 } } }) end },
     { id = "vibrant_glass", name = "Vibrant glass", desc = "Colours behind frosted glass come through stronger.", default = false,
@@ -124,6 +135,11 @@ end
 function OB.effects_apply()
     if game_mode() then return end
     for _, e in ipairs(OB.EFFECTS) do pcall(e.apply, OB.effect_on(e.id)) end
+end
+
+-- Re-apply one effect as its switch says (song-colors.lua: glow colours changed); no-op in Game Mode
+function OB.effect_reapply(id)
+    if by_id[id] and not game_mode() then pcall(by_id[id].apply, OB.effect_on(id)) end
 end
 
 function OB.set_effect(id, on)

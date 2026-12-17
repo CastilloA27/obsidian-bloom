@@ -1,0 +1,13 @@
+[Unit]
+Description=Obsidian Bloom: accent colours follow the album art of what's playing (switch: Effects)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/obsidian-bloom/ob-song-colors
+# back to the theme's own colours whenever it stops
+ExecStopPost=/usr/libexec/obsidian-bloom/ob-song-colors --reset
+Restart=on-failure
+RestartSec=10
+Nice=5

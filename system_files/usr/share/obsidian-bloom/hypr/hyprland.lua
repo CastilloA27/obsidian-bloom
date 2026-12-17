@@ -226,6 +226,8 @@ dofile("/usr/share/obsidian-bloom/hypr/maximize.lua")
 dofile("/usr/share/obsidian-bloom/hypr/positions.lua")
 -- Effects catalog: glass, glow, bloom... each with its own switch (effects.lua, obEffects plugin)
 dofile("/usr/share/obsidian-bloom/hypr/effects.lua")
+-- Song colours: the accent follows the album art (song-colors.lua + the ob-song-colors user service)
+dofile("/usr/share/obsidian-bloom/hypr/song-colors.lua")
 
 ------------------------------------------------------------------
 -- Windows: everything floats; games are left alone

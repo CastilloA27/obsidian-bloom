@@ -1,0 +1,293 @@
+#!/usr/bin/python3 -I
+"""ob-song-colors: the desktop's accent follows the album art of what's playing.
+
+Follows MPRIS (playerctl --follow; Voltage is preferred when several players run), takes the cover (mpris:artUrl),
+picks the accent with the same algorithm as Voltage (src/palette.js: vivid + dominant, pushed to a saturation/lightness
+that glows on black, near-grey covers keep the brand purple) and fades Hyprland's border/glow to it over ~1 s
+(OB.song_accent in hypr/song-colors.lua).
+- On/off: ~/.local/state/obsidian-bloom/song-colors contains "on" (anything else / missing = off; checked live).
+- Game Mode on: holds the current colour (no changes mid-game).
+- Paused / stopped for 20 s, or no player: fades back to the theme.
+- DMS (bar, dock rim, island, control center accents): a copy of the OB DMS theme with only the accent roles swapped
+  (~/.local/state/obsidian-bloom/dms-song-theme.json); DMS's customThemeFile points at it while a song colour is on.
+Runs as a user service (obsidian-bloom-song-colors.service), Python stdlib + ImageMagick only.
+"""
+import colorsys, hashlib, json, math, os, subprocess, sys, threading, time, urllib.request
+from pathlib import Path
+
+STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "obsidian-bloom"
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "obsidian-bloom/covers"
+BRAND = (160, 32, 240)
+FADE_S, STEPS = 1.0, 12
+IDLE_BACK_S = 20
+BASE_THEME = Path("/usr/share/obsidian-bloom/themes/dms/theme.json")
+SONG_THEME = STATE / "dms-song-theme.json"
+DMS_SETTINGS = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "dms/settings.json"
+
+
+def enabled():
+    try:
+        return (STATE / "song-colors").read_text().strip() == "on"
+    except OSError:
+        return False
+
+
+def game_mode():
+    try:
+        return (STATE / "gamemode").read_text().strip() == "on"
+    except OSError:
+        return False
+
+
+# ------------------------------------------------------------------ palette (port of Voltage src/palette.js)
+
+def to_hsl(c):
+    h, l, s = colorsys.rgb_to_hls(*(v / 255 for v in c))
+    return (h * 360, s, l)
+
+
+def from_hsl(h, s, l):
+    return tuple(round(v * 255) for v in colorsys.hls_to_rgb((h % 360) / 360, l, s))
+
+
+def accent_from(ranked):
+    def glow(h, s, l):
+        return from_hsl(h, max(0.68, min(0.95, s)), max(0.5, min(0.6, l)))
+    scored = []
+    for i, c in enumerate(ranked[:8]):
+        h, s, l = to_hsl(c)
+        scored.append(((h, s, l), s * (1 - abs(l - 0.5)) / (1 + i * 0.45)))
+    if scored:
+        (h, s, l), _ = max(scored, key=lambda x: x[1])
+        if s >= 0.22:
+            return glow(h, s, l)
+    x = y = w = sat = 0.0
+    for i, c in enumerate(ranked[:12]):
+        h, s, l = to_hsl(c)
+        if s < 0.05 or l < 0.1 or l > 0.9:
+            continue
+        k = s / (1 + i * 0.3)
+        x += math.cos(math.radians(h)) * k
+        y += math.sin(math.radians(h)) * k
+        w += k
+        sat += s / (1 + i * 0.3)
+    agree = math.hypot(x, y) / w if w else 0
+    if w and agree > 0.75 and sat / w > 0.08:
+        return glow(math.degrees(math.atan2(y, x)) % 360, 0.68, 0.55)
+    return BRAND
+
+
+def palette(image_path):
+    raw = subprocess.run(["magick", str(image_path) + "[0]", "-resize", "32x32!", "-depth", "8", "rgb:-"],
+                         capture_output=True, timeout=15).stdout
+    if len(raw) < 32 * 32 * 3:
+        return None
+    buckets = {}
+    for i in range(0, 32 * 32 * 3, 3):
+        r, g, b = raw[i], raw[i + 1], raw[i + 2]
+        mx, mn = max(r, g, b), min(r, g, b)
+        if mx < 40:
+            continue
+        wt = 0.25 + ((mx - mn) / mx) * 2
+        k = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5)
+        e = buckets.setdefault(k, [0.0, 0.0, 0.0, 0.0])
+        e[0] += wt; e[1] += r * wt; e[2] += g * wt; e[3] += b * wt
+    ranked = [tuple(round(v / e[0]) for v in e[1:]) for e in sorted(buckets.values(), key=lambda e: -e[0])]
+    return accent_from(ranked)
+
+
+def second_stop(c):
+    """The gradient's second stop, like the theme's A020F0 -> D04BE8: hue +25°, a touch lighter."""
+    h, s, l = to_hsl(c)
+    return from_hsl(h + 25, s, min(0.68, l + 0.08))
+
+
+def on_accent(c):
+    """Text/icon colour on the accent (WCAG luminance, as Voltage's onAccent)."""
+    lin = [(v / 255) / 12.92 if v / 255 <= 0.03928 else ((v / 255 + 0.055) / 1.055) ** 2.4 for v in c]
+    L = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    return (11, 11, 15) if (L + 0.05) / 0.05 > 1.05 / (L + 0.05) else (255, 255, 255)
+
+
+# ------------------------------------------------------------------ DMS (its custom theme file reloads live)
+
+def write_json(path, data):
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2))
+    tmp.replace(path)
+
+
+def dms_point_at(theme_file):
+    """Point DMS's customThemeFile at theme_file (only when it differs: DMS rewrites this file too)."""
+    try:
+        d = json.loads(DMS_SETTINGS.read_text())
+    except (OSError, ValueError):
+        return
+    if d.get("currentThemeName") != "custom" or d.get("customThemeFile") == str(theme_file):
+        return
+    d["customThemeFile"] = str(theme_file)
+    write_json(DMS_SETTINGS, d)
+
+
+def dms_song_theme(c):
+    """Only the accent roles change; surfaces and text stay the theme's, so readability never depends on the cover."""
+    try:
+        t = json.loads(BASE_THEME.read_text())
+    except (OSError, ValueError):
+        return
+    h, s, l = to_hsl(c)
+    for variant, light in (("dark", False), ("light", True)):
+        if variant not in t:
+            continue
+        p = from_hsl(h, s, min(l, 0.46)) if light else c          # day: a bit darker so it holds on white
+        t[variant].update({
+            "primary": "#" + hexs(p), "surfaceTint": "#" + hexs(p),
+            "primaryText": "#" + hexs(on_accent(p)),
+            "primaryContainer": "#" + hexs(from_hsl(h, min(s, 0.75), 0.86 if light else 0.24)),
+            "secondary": "#" + hexs(second_stop(p)),
+        })
+    STATE.mkdir(parents=True, exist_ok=True)
+    write_json(SONG_THEME, t)
+    dms_point_at(SONG_THEME)
+
+
+def dms_theme_back():
+    dms_point_at(BASE_THEME)
+
+
+# ------------------------------------------------------------------ cover art
+
+def fetch_cover(url):
+    if not url:
+        return None
+    if url.startswith("file://"):
+        p = Path(urllib.request.url2pathname(url[7:]))
+        return p if p.is_file() else None
+    if not url.startswith(("https://", "http://")):
+        return None
+    CACHE.mkdir(parents=True, exist_ok=True)
+    p = CACHE / hashlib.sha256(url.encode()).hexdigest()[:32]
+    if not p.exists():
+        req = urllib.request.Request(url, headers={"User-Agent": "obsidian-bloom-song-colors"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            data = r.read(8 * 1024 * 1024)
+        tmp = p.with_suffix(".part")
+        tmp.write_bytes(data)
+        tmp.rename(p)
+        covers = sorted(CACHE.iterdir(), key=lambda f: f.stat().st_mtime)
+        for old in covers[:-200]:          # keep the cache small
+            old.unlink(missing_ok=True)
+    return p
+
+
+# ------------------------------------------------------------------ applying
+
+def hexs(c):
+    return "%02X%02X%02X" % tuple(max(0, min(255, int(round(v)))) for v in c)
+
+
+def hypr(lua):
+    subprocess.run(["hyprctl", "eval", lua], capture_output=True, timeout=5)
+
+
+class Painter:
+    def __init__(self):
+        self.cur = None          # (r,g,b) applied now, None = theme
+        self.lock = threading.Lock()
+
+    def fade_to(self, target):
+        with self.lock:
+            start = self.cur or BRAND
+            end = target or BRAND
+            if self.cur == target:
+                return
+            for i in range(1, STEPS + 1):
+                t = i / STEPS
+                t = t * t * (3 - 2 * t)      # smoothstep: no sudden jumps
+                c = tuple(a + (b - a) * t for a, b in zip(start, end))
+                hypr(f'OB.song_accent("{hexs(c)}", "{hexs(second_stop(c))}")')
+                time.sleep(FADE_S / STEPS)
+            if target is None:
+                hypr("OB.song_accent(nil)")   # exactly the theme's own colours again
+                dms_theme_back()
+            else:
+                dms_song_theme(target)        # DMS swaps once, at the end of the border fade
+            self.cur = target
+
+
+def pick_player(states):
+    playing = [p for p, (st, _) in states.items() if st == "Playing"]
+    for group in (playing, list(states)):
+        for p in group:
+            if p.lower().startswith("voltage"):
+                return p
+        if group:
+            return group[0]
+    return None
+
+
+def main():
+    painter = Painter()
+    states = {}                  # player -> (status, artUrl)
+    idle_since = [None]
+    lock = threading.Lock()
+
+    def evaluate():
+        with lock:
+            p = pick_player(states)
+            st, art = states.get(p, (None, None))
+        if not enabled():
+            idle_since[0] = None
+            painter.fade_to(None)
+            return
+        if game_mode():
+            return
+        if st != "Playing":
+            if idle_since[0] is None:
+                idle_since[0] = time.time()
+            if time.time() - idle_since[0] >= IDLE_BACK_S:
+                painter.fade_to(None)
+            return
+        idle_since[0] = None
+        try:
+            cover = fetch_cover(art)
+            c = palette(cover) if cover else None
+        except Exception as e:      # network/decode trouble: keep the current colour
+            sys.stderr.write(f"cover: {type(e).__name__}: {e}\n")
+            return
+        painter.fade_to(c)
+
+    def ticker():                   # idle timeout, switch on/off and Game Mode end, without player events
+        while True:
+            time.sleep(5)
+            evaluate()
+
+    threading.Thread(target=ticker, daemon=True).start()
+    fmt = "{{playerName}}\t{{status}}\t{{mpris:artUrl}}"
+    while True:
+        proc = subprocess.Popen(["playerctl", "--all-players", "--follow", "metadata", "--format", fmt],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        for line in proc.stdout:
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) != 3 or not parts[0]:
+                continue
+            with lock:
+                states[parts[0]] = (parts[1], parts[2])
+            evaluate()
+        proc.wait()
+        with lock:
+            states.clear()
+        evaluate()
+        time.sleep(3)                # playerctl exits when the bus goes away; start again
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--reset"]:                                # service stop: the theme's own colours again
+        hypr("OB.song_accent(nil)")
+        dms_theme_back()
+        sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == "--palette":     # debugging: ob-song-colors --palette cover.jpg
+        c = palette(sys.argv[2])
+        print(hexs(c), hexs(second_stop(c)))
+        sys.exit(0)
+    main()
