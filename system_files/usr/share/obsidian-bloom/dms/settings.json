@@ -396,9 +396,5 @@
   "soundVolumeChanged": false,
   "soundLogin": true,
   "customPowerActionReboot": "/usr/libexec/obsidian-bloom/ob-graceful-power reboot",
-  "customPowerActionPowerOff": "/usr/libexec/obsidian-bloom/ob-graceful-power poweroff",
-  "blurEnabled": true,
-  "popupTransparency": 0.72,
-  "foregroundLayerTransparency": 0.85,
-  "blurLayerOutlineOpacity": 0.35
+  "customPowerActionPowerOff": "/usr/libexec/obsidian-bloom/ob-graceful-power poweroff"
 }

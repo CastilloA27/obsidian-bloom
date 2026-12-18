@@ -127,20 +127,14 @@ def step8(settings, plugins, default_settings, default_plugins):
         after = wid
 
 
-GLASS_KEYS = ("blurEnabled", "popupTransparency", "foregroundLayerTransparency", "blurLayerOutlineOpacity")
-
-
 def step9(settings, plugins, default_settings, default_plugins):
-    # 2026-12-17: Wallpaper style tile after Study Mode; frosted-glass shell popups (the owner loves glass).
+    # 2026-12-17: Wallpaper style tile after Study Mode. (Frosted DMS popups: not yet, still unverified.)
     widgets = settings.get("controlCenterWidgets")
     plugins.setdefault("obWallpaper", {})["enabled"] = True
     if isinstance(widgets, list) and not any(isinstance(w, dict) and w.get("id") == "plugin_obWallpaper" for w in widgets):
         ids = [w.get("id") if isinstance(w, dict) else None for w in widgets]
         at = ids.index("plugin_obStudyMode") + 1 if "plugin_obStudyMode" in ids else max(len(widgets) - 1, 0)
         widgets.insert(at, {"id": "plugin_obWallpaper", "enabled": True, "w": 2, "h": 1})
-    for key in GLASS_KEYS:
-        if key in default_settings and key not in settings:   # a value the user set stays
-            settings[key] = default_settings[key]
 
 
 STEPS = {2: step2, 3: step3, 4: step4, 5: step5, 6: step6, 7: step7, 8: step8, 9: step9}

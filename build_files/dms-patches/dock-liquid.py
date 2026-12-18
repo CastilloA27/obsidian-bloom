@@ -40,7 +40,7 @@ LIQUID_PROPS = r"""    readonly property string _dockScreenName: dock.modelData 
     property real obIconAlpha: dock.reveal ? 1 : 0
     Behavior on obIconAlpha {
         SequentialAnimation {
-            PauseAnimation { duration: (dock.reveal ? 230 : 0) * dock.obSlow }
+            PauseAnimation { duration: (dock.reveal ? (ConnectedModeState.obIconDelayMs || 230) : 0) * dock.obSlow }
             NumberAnimation { duration: (dock.reveal ? 200 : 110) * dock.obSlow; easing.type: dock.reveal ? Easing.OutCubic : Easing.InQuad }
         }
     }
@@ -129,7 +129,8 @@ patch("Common/ConnectedModeState.qml", [
     ("    property var dockRetractRequests: ({})\n",
      "    property var dockRetractRequests: ({})\n    property var obDockShown: ({})   // Obsidian Bloom: screenName -> dock revealed\n"
      "    property var obLiquidHost: ({})  // Obsidian Bloom: screenName -> true while the obBulge plugin draws that dock's body\n"
-     "    property var obDockGeom: ({})    // Obsidian Bloom: screenName -> {cx, w, h, bodyH, shown} (screen coords) or null\n", 1),
+     "    property var obDockGeom: ({})    // Obsidian Bloom: screenName -> {cx, w, h, bodyH, shown} (screen coords) or null\n"
+     "    property int obIconDelayMs: 0    // Obsidian Bloom: when the body has spread enough for the icons (0 = default)\n", 1),
 ])
 patch("Modules/Dock/DockBody.qml", [
     ("    // ---- Obsidian Bloom liquid dock: the obBulge plugin draws the body; DMS keeps the icons ----\n",
