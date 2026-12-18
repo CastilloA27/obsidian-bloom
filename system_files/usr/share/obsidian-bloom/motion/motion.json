@@ -2,10 +2,33 @@
   "_comment": "Approved by the owner 2026-12-10 (prototype defaults). Milliseconds. Shell QML pieces read this; Hyprland's copy is in hypr/hyprland.lua.",
   "springOvershoot": 1.45,
   "ms": {
-    "dock-in": 350, "dock-out": 250, "stagger": 25,
-    "island": 300, "notif-in": 280, "notif-out": 200,
-    "win-open": 250, "win-close": 180,
-    "min": 320, "restore": 300, "focus": 300, "idle": 7000,
-    "launcher": 300, "cc": 260, "snap": 120, "daynight": 1500
+    "dock-in": 350,
+    "dock-out": 250,
+    "stagger": 25,
+    "island": 300,
+    "notif-in": 280,
+    "notif-out": 200,
+    "win-open": 250,
+    "win-close": 180,
+    "min": 320,
+    "restore": 300,
+    "focus": 300,
+    "idle": 7000,
+    "launcher": 300,
+    "cc": 260,
+    "snap": 120,
+    "daynight": 1500
+  },
+  "springs": {
+    "_comment": "Picked by the owner with the motion picker. response = seconds, damping = fraction (1 = no overshoot).",
+    "dock-height": {
+      "response": 0.34,
+      "damping": 0.58
+    },
+    "dock-width": {
+      "delayMs": 50,
+      "response": 0.34,
+      "damping": 0.72
+    }
   }
 }

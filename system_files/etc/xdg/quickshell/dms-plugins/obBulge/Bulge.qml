@@ -19,8 +19,29 @@ PluginComponent {
     // Approved motion (motion/motion.json): dock-in 350 ms spring, dock-out 250 ms ease-in, idle 7000 ms
     // OB_SLOWMO=<n> (test sessions only) slows the reveal/hide n times, for recording preview GIFs frame by frame
     readonly property real slow: Math.max(1, Number(Quickshell.env("OB_SLOWMO")) || 1)
-    readonly property int tIn: 420 * slow
+    // Two damped springs (Apple-style response in seconds + damping fraction) for height and width.
+    // OB_DOCK_SPRING="hResp,hDamp,wDelayMs,wResp,wDamp" overrides them (motion-picker test sessions).
+    readonly property var spring: {
+        // default = the owner's pick from the motion picker (2026-12-18, rounds 1-3: "F and E" mix)
+        const v = (Quickshell.env("OB_DOCK_SPRING") || "0.34,0.58,50,0.34,0.72").split(",").map(Number);
+        return v.length === 5 && v.every(x => isFinite(x) && x >= 0) ? v : null;
+    }
+    // a spring needs time to settle: ~4.6 / (damping * omega) seconds, longest of the two
+    function settleMs(resp, damp) { return 4.6 / (Math.max(0.2, Math.min(1, damp)) * 2 * Math.PI / resp) * 1000; }
+    readonly property int tIn: (spring ? Math.max(settleMs(spring[0], spring[1]), spring[2] + settleMs(spring[3], spring[4])) : 420) * slow
     readonly property int tOut: 280 * slow
+    // icons fade in once the width spring has spread the glass to 90% (published for the patched DockBody)
+    readonly property int iconDelayMs: {
+        if (!spring) return 230;
+        const w = 2 * Math.PI / spring[3], z = Math.min(spring[4], 0.999), wd = w * Math.sqrt(1 - z * z);
+        for (let t = 0; t < 2000; t += 5) {
+            const s = t / 1000;
+            if (1 - Math.exp(-z * w * s) * (Math.cos(wd * s) + (z * w / wd) * Math.sin(wd * s)) >= 0.9) return spring[2] + t;
+        }
+        return 230;
+    }
+    onIconDelayMsChanged: ConnectedModeState.obIconDelayMs = iconDelayMs
+    Component.onCompleted: ConnectedModeState.obIconDelayMs = iconDelayMs
     readonly property int tIdle: 7000
 
     Variants {
@@ -85,8 +106,16 @@ PluginComponent {
             // ---- outline geometry (window coords; baseY = bottom edge) ----
             readonly property real u: clamp01(p)
             readonly property real baseY: height - 3   // the edge line sits just above the screen edge, fully visible
-            readonly property real hp: outBack(p / 0.62)
-            readonly property real wp: outCubic((p - 0.22) / 0.78)
+            // damped spring step response at t ms (0 -> 1, overshoots when damp < 1)
+            function springAt(t, resp, damp) {
+                if (t <= 0) return 0;
+                const w = 2 * Math.PI / resp, z = Math.min(damp, 0.999), s = t / 1000;
+                const wd = w * Math.sqrt(1 - z * z);
+                return 1 - Math.exp(-z * w * s) * (Math.cos(wd * s) + (z * w / wd) * Math.sin(wd * s));
+            }
+            readonly property real tt: p * root.tIn / root.slow   // ms into the reveal
+            readonly property real hp: root.spring ? springAt(tt, root.spring[0], root.spring[1]) : outBack(p / 0.62)
+            readonly property real wp: root.spring ? Math.min(1.08, springAt(tt - root.spring[2], root.spring[3], root.spring[4])) : outCubic((p - 0.22) / 0.78)
             readonly property real flat: smooth((p - 0.42) / 0.58)
             readonly property real hNow: Math.max(4, lerp(15, dockH, hp))
             readonly property real wNow: lerp(110, dockW, wp)
