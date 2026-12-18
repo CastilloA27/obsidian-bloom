@@ -74,10 +74,10 @@ def frame(t, pal, gx, gy, yn, rng):
     ry = N.fbm(x + 2.4 * qx + 8.3, y + 2.4 * qy + 2.8, z + 3.0)
     f = N.fbm(x + 2.2 * rx, y + 2.2 * ry - 0.4, z + 4.0)
     # ink sinks: a heavy bank along the bottom, softer tendrils hanging from the top, the middle mostly clear
-    bottom = smooth(0.30, 1.0, yn + 0.45 * rx + 0.25 * f)
-    top = smooth(0.40, 0.0, yn - 0.40 * ry) * 0.55
+    bottom = smooth(0.22, 1.0, yn + 0.45 * rx + 0.25 * f)
+    top = smooth(0.48, 0.0, yn - 0.40 * ry) * 0.7
     mass = np.clip(bottom + top, 0, 1)
-    dens = np.clip(smooth(-0.3, 0.5, f + 0.3 * rx) * mass * 1.1, 0, 1)
+    dens = np.clip(smooth(-0.38, 0.5, f + 0.3 * rx) * mass * 1.1, 0, 1)
     # lit edges: where the density changes fastest (the rim of each billow catches the light)
     gy_, gx_ = np.gradient(dens)
     rim = np.clip(np.sqrt(gx_ * gx_ + gy_ * gy_) * 30 * dens.shape[1] / 960, 0, 1) ** 1.8   # per 960 px
@@ -121,7 +121,11 @@ def main():
         ["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
          "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-tune", "grain", "-pix_fmt", "yuv420p",
          "-g", str(FPS * 2), "-movflags", "+faststart", "-an", out], stdin=subprocess.PIPE)
-    for i in range(FRAMES):
+    lo, hi = 0, FRAMES
+    if "--chunk" in sys.argv:            # --chunk k/n: render only part k of n (join the parts with ffmpeg concat)
+        k, n = map(int, sys.argv[sys.argv.index("--chunk") + 1].split("/"))
+        lo, hi = FRAMES * k // n, FRAMES * (k + 1) // n
+    for i in range(lo, hi):
         enc.stdin.write(frame(i / FRAMES, pal, gx, gy, yn, rng).tobytes())
     enc.stdin.close()
     sys.exit(enc.wait())
