@@ -55,6 +55,19 @@ python3 /ctx/dms-patches/darkmode-tile.py /usr/share/quickshell/dms
 python3 /ctx/dms-patches/lock-glow.py /usr/share/quickshell/dms
 # Dock reveal: icons rise one after another (SPEC #3 motion table, ~25 ms stagger)
 python3 /ctx/dms-patches/dock-stagger.py /usr/share/quickshell/dms
+# Dock: liquid neck to the bulge, glowing running dots, launch bounce (owner's picks 2026-12-16)
+python3 /ctx/dms-patches/dock-liquid.py /usr/share/quickshell/dms
+# Wallpaper (still, video, transitions) follows the accent / song colour (GPU hue shift; owner 2026-12-17: song colours = everything)
+[ -x /usr/lib64/qt6/bin/qsb ] || dnf5 install -y --setopt=install_weak_deps=False qt6-qtshadertools
+/usr/lib64/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 \
+    -o /usr/share/quickshell/dms/Shaders/qsb/ob_wallpaper_tint.frag.qsb /ctx/dms-patches/shaders/ob_wallpaper_tint.frag
+python3 /ctx/dms-patches/wallpaper-tint.py /usr/share/quickshell/dms
+# Accent changes glide together: one clock for the whole shell (owner 2026-12-17)
+python3 /ctx/dms-patches/accent-glide.py /usr/share/quickshell/dms
+
+### VM testing of our own images (bcvk ephemeral: boots a bootc image straight from podman storage, rootless, KVM).
+# The release workflow VM-tests every :testing build before it reaches :latest; bcvk needs qemu + virtiofsd on the host.
+dnf5 install -y --setopt=install_weak_deps=False qemu-kvm-core virtiofsd bcvk
 
 ### VM testing of our own images (bcvk ephemeral: boots a bootc image straight from podman storage, rootless, KVM).
 # The release workflow VM-tests every :testing build before it reaches :latest; bcvk needs qemu + virtiofsd on the host.
@@ -84,6 +97,21 @@ tar -xJf /tmp/bibata.tar.xz -C /usr/share/icons/
 curl -fsSL -o /tmp/bibata-ice.tar.xz "https://github.com/ful1e5/Bibata_Cursor/releases/download/${BIBATA_TAG}/Bibata-Modern-Ice.tar.xz"
 echo "${BIBATA_ICE_SHA256}  /tmp/bibata-ice.tar.xz" | sha256sum -c
 tar -xJf /tmp/bibata-ice.tar.xz -C /usr/share/icons/
+# Folder icons in the accent purple (an "obsidian" colour set made from Papirus' violet folders)
+bash /ctx/papirus-obsidian-folders.sh /usr/share/icons
+gtk-update-icon-cache -f /usr/share/icons/Papirus /usr/share/icons/Papirus-Dark 2>/dev/null || true
+
+### Image signatures: let `bootc switch ostree-image-signed:docker://ghcr.io/castilloa27/obsidian-bloom:…` verify our
+### cosign signature (same pattern as uBlue's own entry; the public key + registries.d file come from system_files)
+python3 - <<'EOF'
+import json
+p = "/etc/containers/policy.json"
+d = json.load(open(p))
+d.setdefault("transports", {}).setdefault("docker", {})["ghcr.io/castilloa27/obsidian-bloom"] = [{
+    "type": "sigstoreSigned", "keyPaths": ["/etc/pki/containers/obsidian-bloom.pub"],
+    "signedIdentity": {"type": "matchRepository"}}]
+json.dump(d, open(p, "w"), indent=2)
+EOF
 
 ### Session: Obsidian Bloom (Hyprland + DMS) next to the untouched KDE session
 chmod 755 /usr/bin/obsidian-bloom-session

@@ -7,9 +7,43 @@ T=/usr/share/obsidian-bloom/themes/$mode
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}
 mkdir -p "$STATE"
+if [[ ${1:-} == --reload ]]; then   # ob-song-colors: only the "apps, pick it up now" step (see reload_apps below)
+    eval "$(sed -n '/^reload_apps() {/,/^}/p' "$0")"
+    reload_apps
+    exit 0
+fi
+# Song colours (ob-song-colors writes song-accent "RRGGBB RRGGBB" while one is on): render this mode's app
+# themes with the brand purples swapped for the song's, into the state dir, and link those instead.
+# Kitty follows live (SIGUSR1); GTK/Qt/KDE apps pick it up when they next open.
+# (ob-song-colors passes the colour it is fading to in OB_SONG_ACCENT: "RRGGBB RRGGBB", or "none")
+SONG=$STATE/song-theme
+rm -rf "$SONG"
+ACC=${OB_SONG_ACCENT:-$(cat "$STATE/song-accent" 2>/dev/null)}
+[[ $ACC == none ]] && ACC=
+if [[ $(cat "$STATE/song-colors" 2>/dev/null) == on && -n $ACC ]]; then
+    python3 - "$T" "$SONG" "$ACC" <<'PY' && T=$SONG
+import sys, pathlib, re
+src, dst, acc = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3].split()
+a, b = acc[0].upper(), (acc[1] if len(acc) > 1 else acc[0]).upper()
+if not all(re.fullmatch(r"[0-9A-F]{6}", x) for x in (a, b)):
+    sys.exit(1)
+rgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+light = "".join("%02X" % round(c + (255 - c) * 0.55) for c in rgb(a))          # day theme's soft accent
+swap = {"A020F0": a, "D04BE8": b, "C9A6F2": light}
+dst.mkdir(parents=True)
+for f in src.iterdir():
+    t = f.read_text()
+    for old, new in swap.items():
+        t = re.sub(old, new, t, flags=re.I)
+        t = t.replace(",".join(map(str, rgb(old))), ",".join(map(str, rgb(new))))   # KDE .colors: r,g,b
+    if f.name == "kde.colors":
+        t = re.sub(r"^Name=.*$", "Name=Obsidian Bloom (Song)", t, count=1, flags=re.M)
+    (dst / f.name).write_text(t)
+PY
+fi
 link() { # target linkpath : replace only if missing or already one of our symlinks
     local tgt=$1 lnk=$2
-    if [[ ! -e $lnk && ! -L $lnk ]] || [[ -L $lnk && $(readlink "$lnk") == /usr/share/obsidian-bloom/* ]]; then
+    if [[ ! -e $lnk && ! -L $lnk ]] || [[ -L $lnk && ( $(readlink "$lnk") == /usr/share/obsidian-bloom/* || $(readlink "$lnk") == "$SONG"/* ) ]]; then
         mkdir -p "$(dirname "$lnk")"; ln -sfn "$tgt" "$lnk"
     fi
 }
@@ -51,8 +85,36 @@ fi
 # (Without a scheme, KDE apps outside Plasma came up Breeze Light with white text: unreadable Dolphin.)
 mkdir -p "$STATE/kde-session"
 if [[ $mode == night ]]; then scheme=ObsidianBloomNight; icons=Papirus-Dark; else scheme=ObsidianBloomDay; icons=Papirus; fi
+SCHEMES=${XDG_DATA_HOME:-$HOME/.local/share}/color-schemes
+if [[ $T == "$SONG" && -s $SONG/kde.colors ]]; then   # song colour: a session-only scheme from the recoloured file
+    mkdir -p "$SCHEMES" && cp "$SONG/kde.colors" "$SCHEMES/ObsidianBloomSong.colors" && scheme=ObsidianBloomSong
+else
+    rm -f "$SCHEMES/ObsidianBloomSong.colors"
+fi
 [[ -d /usr/share/icons/$icons ]] || icons=Papirus
+# Folders follow the accent (song colour, else the brand purple): one session theme over $icons, rewritten in
+# place per colour so running apps never lose it (see song-folders). Falls back to plain $icons on any trouble.
+base_icons=$icons
+accent=A020F0
+[[ $T == "$SONG" ]] && accent=${ACC%% *}
+if folders=$(/usr/libexec/obsidian-bloom/song-folders "$accent" "$icons" 2>/dev/null); then
+    icons=$folders
+else
+    rm -f "$STATE/song-folders"
+fi
 printf '# Written by apply-mode for the Obsidian Bloom session; do not edit\n[UiSettings]\nColorScheme=%s\n\n[Icons]\nTheme=%s\n' \
     "$scheme" "$icons" > "$STATE/kde-session/kdeglobals.tmp" && mv "$STATE/kde-session/kdeglobals.tmp" "$STATE/kde-session/kdeglobals"
-pkill -USR1 -x kitty 2>/dev/null || true                 # kitty reloads its config on SIGUSR1
-echo "$mode" > "$STATE/mode"
+echo "$mode" > "$STATE/mode"                             # (gtk-session below reads it)
+# Running apps pick the change up: kitty (SIGUSR1), GTK (gsettings bounce: the same name again isn't a change),
+# KDE apps (KIconLoader/KGlobalSettings), desktop icons (folders-live). ob-song-colors builds everything first
+# with OB_DEFER_RELOAD=1 and calls "apply-mode --reload" halfway through its glide, so they switch in step.
+reload_apps() {
+    pkill -USR1 -x kitty 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface icon-theme "$(cut -d' ' -f2 "$STATE/song-folders" 2>/dev/null || echo Papirus-Dark)" 2>/dev/null
+    /usr/libexec/obsidian-bloom/gtk-session >/dev/null 2>&1
+    dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null
+    dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:4 int32:0 2>/dev/null  # IconChanged
+    dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:0 int32:0 2>/dev/null  # PaletteChanged
+    cp "$STATE/song-folders" "$STATE/folders-live" 2>/dev/null || rm -f "$STATE/folders-live"   # desktop icons watch this
+}
+[[ ${OB_DEFER_RELOAD:-0} == 1 ]] || reload_apps

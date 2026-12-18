@@ -84,7 +84,9 @@ FONTS=$(fc-list : family)   # captured first: grep -q on a pipe trips pipefail v
 grep -qi 'Outfit' <<<"$FONTS" && pass "Outfit font" || fail "Outfit font missing"
 grep -qi 'Inter' <<<"$FONTS" && pass "Inter font" || fail "Inter font missing"
 [ -d /usr/share/icons/Bibata-Modern-Classic ] && pass "Bibata cursor" || fail "Bibata cursor missing"
+python3 -c 'import json; e=json.load(open("/etc/containers/policy.json"))["transports"]["docker"]["ghcr.io/castilloa27/obsidian-bloom"][0]; assert e["type"]=="sigstoreSigned"' && [ -s /etc/pki/containers/obsidian-bloom.pub ] && pass "signature policy for our image" || fail "no sigstore policy for ghcr.io/castilloa27/obsidian-bloom"
 [ -f /usr/share/icons/Papirus-Dark/index.theme ] && pass "Papirus-Dark icons" || fail "Papirus-Dark missing (qt6ct + tokens use it)"
+[ "$(readlink /usr/share/icons/Papirus/48x48/places/folder.svg)" = folder-obsidian.svg ] && grep -qi a020f0 /usr/share/icons/Papirus/48x48/places/folder-obsidian.svg && pass "accent folder icons" || fail "folder icons not recoloured (papirus-obsidian-folders.sh)"
 for m in night day; do grep -q "^accent = rgba(A020F0" /usr/share/obsidian-bloom/themes/$m/hyprtoolkit.conf 2>/dev/null && pass "hyprtoolkit theme ($m)" || fail "hyprtoolkit theme ($m) missing"; done
 grep -q "allow_token_by_default = true" /usr/share/obsidian-bloom/hypr/xdph.conf 2>/dev/null && grep -q "hypr/xdph.conf" /usr/libexec/obsidian-bloom/apply-mode && pass "xdph defaults linked" || fail "xdph.conf missing or not linked"
 for a in kitty fish dolphin; do command -v $a >/dev/null && pass "$a" || fail "$a missing"; done
@@ -111,11 +113,11 @@ grep -q 'FileChooser=kde' /etc/xdg/xdg-desktop-portal/hyprland-portals.conf && p
 rpm -q cups-pk-helper >/dev/null && pass "cups-pk-helper" || fail "cups-pk-helper missing"
 # Daily-usability additions (:testing)
 PL=/etc/xdg/quickshell/dms-plugins
-for p in obGameMode obStudyMode obBootWindows; do
+for p in obGameMode obStudyMode obBootWindows obWallpaper; do
     python3 -c "import json;d=json.load(open('$PL/$p/plugin.json'));assert d['type']=='widget' and 'control-center' in d['capabilities']" 2>/dev/null \
         && [ -f "$PL/$p/Tile.qml" ] && pass "control-center tile $p" || fail "control-center tile $p broken"
 done
-for x in /usr/libexec/obsidian-bloom/replay /usr/libexec/obsidian-bloom/install-flatpaks /usr/bin/obsidian-bloom-boot-windows; do
+for x in /usr/libexec/obsidian-bloom/wallpaper-style /usr/libexec/obsidian-bloom/replay /usr/libexec/obsidian-bloom/install-flatpaks /usr/bin/obsidian-bloom-boot-windows; do
     [ -x "$x" ] && bash -n "$x" && pass "script ok: $x" || fail "script missing/broken: $x"
 done
 grep -qx 'com.dec05eba.gpu_screen_recorder.*' /usr/share/obsidian-bloom/flatpaks.list && pass "flatpak app list" || fail "flatpak app list"
@@ -153,6 +155,17 @@ nm -D --defined-only /usr/lib64/obsidian-bloom/qt-max-refresh.so 2>/dev/null | g
 grep -q "id: obNeck" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
     && grep -q "obNeckHovered" /usr/share/quickshell/dms/Modules/DIsland/IslandController.qml \
     && pass "island liquid neck patched" || fail "island liquid neck patch missing"
+grep -q "obAccentGlideMs" /usr/share/quickshell/dms/Common/Theme.qml \
+    && grep -q "_obLast" /usr/share/quickshell/dms/DCommon/Widgets/DColorAnimation.qml \
+    && pass "accent changes glide on one clock" || fail "accent-glide patch missing"
+SF=$(mktemp -d); XDG_DATA_HOME=$SF XDG_STATE_HOME=$SF/s /usr/libexec/obsidian-bloom/song-folders 1FBEAA Papirus-Dark >/dev/null 2>&1
+[ "$(find "$SF/icons/ObsidianBloomFolders" -name folder.svg 2>/dev/null | wc -l)" -gt 5 ] && grep -qi 1fbeaa "$SF/icons/ObsidianBloomFolders/48x48/places/folder.svg" \
+    && pass "song-folders builds the folder theme" || fail "song-folders produced no folders"
+rm -rf "$SF"
+grep -q "ob_wallpaper_tint.frag.qsb" /usr/share/quickshell/dms/Modules/WallpaperBackground.qml \
+    && grep -q "ob_wallpaper_tint.frag.qsb" /usr/share/quickshell/dms/Modules/Lock/LockScreenBackground.qml \
+    && [ -s /usr/share/quickshell/dms/Shaders/qsb/ob_wallpaper_tint.frag.qsb ] \
+    && pass "wallpaper follows the accent (tint shader + patch)" || fail "wallpaper tint patch/shader missing"
 grep -q "border.color: obNeck.progress > 0.05" /usr/share/quickshell/dms/Modules/DIsland/DIslandSurface.qml \
     && pass "island neck outline" || fail "island neck outline patch missing"
 grep -q "obRise.interval = 40 + Math.min(index, 12) \* 25" /usr/share/quickshell/dms/Modules/SurfaceWidgets/ApplicationItem.qml \
@@ -163,7 +176,16 @@ MCP_OUT=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":
     '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
     '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"disks","arguments":{}}}' \
     '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"restart_user_service","arguments":{"unit":"x.service"}}}' \
-    | HOME=$(mktemp -d) timeout 60 /usr/libexec/obsidian-bloom/ob-mcp 2>/dev/null)
+    | HOME=$(mktemp -d) timeout 60 python3 -I -c '
+# ob-mcp only runs when Claude starts it (parent check); load it as a module and call main() to test the protocol
+import importlib.machinery, importlib.util
+l = importlib.machinery.SourceFileLoader("ob_mcp", "/usr/libexec/obsidian-bloom/ob-mcp")
+m = importlib.util.module_from_spec(importlib.util.spec_from_loader("ob_mcp", l)); l.exec_module(m); m.main()' 2>/dev/null)
+# ...and started directly by anything else (here: this shell) it refuses
+# (capture first: the refusal exits 1, which pipefail would turn into a false failure of the whole pipeline)
+REFUSAL=$(HOME=$(mktemp -d) timeout 20 /usr/libexec/obsidian-bloom/ob-mcp </dev/null 2>&1)
+grep -q "refusing to run" <<<"$REFUSAL" \
+    && pass "ob-mcp refuses non-Claude callers" || fail "ob-mcp ran for a non-Claude caller"
 python3 -I -c '
 import json, sys
 r = {m["id"]: m for m in map(json.loads, sys.stdin.read().splitlines())}
@@ -171,7 +193,8 @@ assert r[1]["result"]["serverInfo"]["name"] == "ob-mcp"
 names = {t["name"] for t in r[2]["result"]["tools"]}
 assert {"system_status", "screenshot", "flatpak"} <= names, names
 never = ("reboot", "poweroff", "shutdown", "switch", "rollback", "rebase", "sudo", "root", "shell", "exec", "partition", "mkfs", "karg", "mok", "firewall", "ssh", "keyring", "password")
-assert not [n for n in names if any(w in n for w in never)], names
+approved = {"root_command", "android_root"}   # the approved root tools: approval dialog + pkexec password every time
+assert not [n for n in names - approved if any(w in n for w in never)], names
 assert r[3]["result"]["isError"] is False
 assert r[4]["result"]["isError"] is True or "Denied" in r[4]["result"]["content"][0]["text"]
 ' <<<"$MCP_OUT" && pass "ob-mcp server (protocol, tools, deny fallback, no never-tools)" || fail "ob-mcp server broken"

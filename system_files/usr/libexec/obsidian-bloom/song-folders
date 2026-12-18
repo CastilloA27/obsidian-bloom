@@ -1,0 +1,83 @@
+#!/usr/bin/python3
+"""song-folders RRGGBB BASE
+Live folder colours for "Colours follow the music".
+
+Keeps one icon theme in ~/.local/share/icons, ObsidianBloomFolders, that holds only Papirus' folder icons
+(the plain names: folder, folder-documents, user-home, ...) recoloured from Papirus' violet set to RRGGBB
+(the brand A020F0 when no song colour is on), and inherits everything else from BASE (Papirus-Dark at
+night, Papirus by day). The Obsidian Bloom session always uses this one name: apps never lose their theme
+(switching names left running apps with blank icons); each colour rewrites it in place (atomic swap).
+Prints the theme name. Session-only: nothing else is touched.
+"""
+import os, re, shutil, sys
+from pathlib import Path
+
+ICONS = Path(os.environ.get("OB_ICONS_DIR", "/usr/share/icons"))   # (env: tests only)
+DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "icons"
+STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "obsidian-bloom"
+NAME = "ObsidianBloomFolders"
+FRONT, BACK, GLYPH = "7e57c2", "5d399b", "2c1e44"   # Papirus' violet folders: front, back flap, dark glyph
+
+
+def darker(h, k=0.66):
+    return "".join("%02x" % round(int(h[i:i + 2], 16) * k) for i in (0, 2, 4))
+
+
+def build(rgb, base):
+    name = NAME
+    out = DATA / (name + ".new")
+    shutil.rmtree(out, ignore_errors=True)
+    front, back, glyph = rgb.lower(), darker(rgb.lower()), darker(rgb.lower(), 0.27)
+    cache, dirs = {}, []
+    for places in sorted((ICONS / "Papirus").glob("*/places")):
+        size = places.parent.name                     # e.g. 48x48 or 48x48@2x
+        real = places.resolve()
+        made = 0
+        for link in real.iterdir():
+            if not link.is_symlink() or re.search(r"-(blue|violet|obsidian)\b", link.name):
+                continue                              # only the plain names (folder, folder-documents, user-home, ...)
+            final = link.resolve()                    # through alias chains (gtk-directory -> folder -> folder-blue)
+            # plain names point at the blue set (stock Papirus) or the image's purple "obsidian" set
+            if not re.match(r"(folder|user)-(blue|obsidian)[-.]", final.name):
+                continue
+            twin = real / re.sub(r"-(blue|obsidian)(?=[-.])", "-violet", final.name, count=1)
+            if not twin.exists():
+                continue
+            src = twin.resolve()
+            d = out / size / "places"
+            d.mkdir(parents=True, exist_ok=True)
+            if src in cache:                          # same picture under another name: a link, not a copy
+                (d / link.name).symlink_to(os.path.relpath(cache[src], d))
+            else:
+                svg = src.read_text()
+                for a, b in ((FRONT, front), (BACK, back), (GLYPH, glyph)):
+                    svg = re.sub(a, b, svg, flags=re.I)
+                (d / link.name).write_text(svg)
+                cache[src] = d / link.name
+            made += 1
+        if made:
+            dirs.append(size)
+    lines = ["[Icon Theme]", f"Name={name}", "Comment=Obsidian Bloom: folders in the song colour (session only)",
+             f"Inherits={base},hicolor", "Hidden=true", "Directories=" + ",".join(f"{s}/places" for s in dirs), ""]
+    for s in dirs:
+        m = re.match(r"(\d+)x\d+(?:@(\d+)x)?", s)
+        lines += [f"[{s}/places]", f"Size={m[1]}", f"Scale={m[2] or 1}", "Context=Places", "Type=Fixed", ""]
+    (out / "index.theme").write_text("\n".join(lines))
+    old = DATA / (name + ".old")
+    shutil.rmtree(old, ignore_errors=True)
+    if (DATA / name).exists():
+        (DATA / name).rename(old)
+    out.rename(DATA / name)                           # the swap: the theme is never missing for more than an instant
+    shutil.rmtree(old, ignore_errors=True)
+    for stale in ("ObsidianBloomSong-A", "ObsidianBloomSong-B"):   # earlier test builds
+        shutil.rmtree(DATA / stale, ignore_errors=True)
+    STATE.mkdir(parents=True, exist_ok=True)
+    (STATE / "song-folders").write_text(f"{name} {base} {rgb.lower()}\n")   # the desktop icons watch this
+    print(name)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and re.fullmatch(r"[0-9A-Fa-f]{6}", sys.argv[1]):
+        build(sys.argv[1], sys.argv[2])
+    else:
+        sys.exit(__doc__)

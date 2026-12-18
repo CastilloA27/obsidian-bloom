@@ -162,6 +162,9 @@ hl.config({
         background_color = "rgb(000000)",
         focus_on_activate = true,
         vrr = 3,               -- adaptive sync for full-screen games
+        -- The session sets XDG_CURRENT_DESKTOP=Hyprland:Obsidian on purpose (obsidian-bloom-session); without this
+        -- Hyprland showed "your XDG_CURRENT_DESKTOP seems to be managed externally" at every login (owner, 12-16)
+        disable_xdg_env_checks = true,
     },
 
     ecosystem = {
@@ -223,6 +226,8 @@ dofile("/usr/share/obsidian-bloom/hypr/maximize.lua")
 dofile("/usr/share/obsidian-bloom/hypr/positions.lua")
 -- Effects catalog: glass, glow, bloom... each with its own switch (effects.lua, obEffects plugin)
 dofile("/usr/share/obsidian-bloom/hypr/effects.lua")
+-- Song colours: the accent follows the album art (song-colors.lua + the ob-song-colors user service)
+dofile("/usr/share/obsidian-bloom/hypr/song-colors.lua")
 
 ------------------------------------------------------------------
 -- Windows: everything floats; games are left alone
@@ -276,6 +281,7 @@ hl.bind(mod .. " + V",      hl.dsp.exec_cmd("dms ipc call clipboard toggle"), { 
 hl.bind(mod .. " + L",      hl.dsp.exec_cmd("dms ipc call lock lock"), { description = "Lock screen" })
 hl.bind(mod .. " + X",      hl.dsp.exec_cmd("dms ipc call powermenu toggle"), { description = "Power menu" })
 hl.bind("ALT + F4",         hl.dsp.window.close(), { description = "Close window" })
+hl.bind(mod .. " + W",      hl.dsp.window.close(), { description = "Close window" })
 -- Screenshots (Windows-style); saved to ~/Pictures/Screenshots and copied to the clipboard by DMS
 hl.bind("Print",              hl.dsp.exec_cmd("sh -c 'dms screenshot full && /usr/libexec/obsidian-bloom/ob-sound screenshot'"), { description = "Screenshot: whole screen" })
 hl.bind("SUPER + SHIFT + S",  hl.dsp.exec_cmd("sh -c 'dms screenshot region && /usr/libexec/obsidian-bloom/ob-sound screenshot'"), { description = "Screenshot: pick an area" })

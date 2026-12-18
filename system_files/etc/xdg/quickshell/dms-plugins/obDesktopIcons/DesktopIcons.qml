@@ -19,7 +19,12 @@ DesktopPluginComponent {
 
     minWidth: 110
     minHeight: 110
-    property bool acceptsKeyboardFocus: true   // read by DMS: gives the widget keyboard focus on click (rename, Delete, F2)
+    // Read by DMS: OnDemand keyboard focus on click (rename, Delete, F2). Only while the pointer is on the icons
+    // (or a rename / the menu is open): Hyprland keeps showing the previous window as active while a layer holds
+    // the keyboard, and clicking that window again did NOT take the keyboard back (typing went nowhere until
+    // Alt-Tab). Dropping the request as the pointer leaves makes Hyprland return focus to the window at once.
+    readonly property bool acceptsKeyboardFocus: obPointer.hovered || renaming !== "" || pendingRename !== "" || menu.visible
+    HoverHandler { id: obPointer }
 
     readonly property string desktopDir: (Quickshell.env("XDG_DESKTOP_DIR") || (Quickshell.env("HOME") + "/Desktop"))
     readonly property int cell: 96
@@ -34,6 +39,28 @@ DesktopPluginComponent {
         selection = s;
     }
     function selectedPaths() { return Object.keys(selection); }
+
+    // Folders follow the accent / song colour (song-folders writes "<theme> <base> <rrggbb>"; same theme name,
+    // rewritten in place, so the colour goes into the url to make the image load again)
+    readonly property string obHome: Quickshell.env("HOME")
+    property string songFolders: ""
+    property string songFoldersRgb: ""
+    FileView {
+        path: (Quickshell.env("XDG_STATE_HOME") || root.obHome + "/.local/state") + "/obsidian-bloom/folders-live"   // written halfway through the accent glide (apply-mode --reload)
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            const f = (text() || "").trim().split(/\s+/);
+            root.songFolders = f[0] || "";
+            root.songFoldersRgb = f[2] || "";
+        }
+        onLoadFailed: root.songFolders = ""
+    }
+    function iconSource(entryIcon, name, isDir) {
+        if (isDir && !entryIcon && songFolders)
+            return "file://" + (Quickshell.env("XDG_DATA_HOME") || obHome + "/.local/share") + "/icons/" + songFolders + "/48x48@2x/places/folder.svg?" + songFoldersRgb;
+        return Quickshell.iconPath(entryIcon || iconFor(name, isDir), "text-x-generic");
+    }
 
     function iconFor(name, isDir) {
         if (isDir)
@@ -235,7 +262,7 @@ DesktopPluginComponent {
                 width: 48
                 height: 48
                 sourceSize: Qt.size(96, 96)
-                source: Quickshell.iconPath(tile.entry?.icon || root.iconFor(tile.fileName, tile.fileIsDir), "text-x-generic")
+                source: root.iconSource(tile.entry?.icon, tile.fileName, tile.fileIsDir)
                 smooth: true
                 scale: hover.hovered ? 1.06 : 1
                 Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }

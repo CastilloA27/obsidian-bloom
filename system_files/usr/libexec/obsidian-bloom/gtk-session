@@ -17,6 +17,9 @@ done
 mode=$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom/mode" 2>/dev/null || echo night)
 icons=Papirus
 [[ $mode == night && -d /usr/share/icons/Papirus-Dark ]] && icons=Papirus-Dark
+# Song colours: song-folders' theme (folders in the song colour, the rest inherited from the line above)
+read -r song base < "${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom/song-folders" 2>/dev/null
+[[ -n ${song:-} && ${base:-} == "$icons" && -d ${XDG_DATA_HOME:-$HOME/.local/share}/icons/$song ]] && icons=$song
 gsettings set org.gnome.desktop.interface icon-theme "$icons" 2>/dev/null
 for f in "${XDG_CONFIG_HOME:-$HOME/.config}"/gtk-3.0/settings.ini "${XDG_CONFIG_HOME:-$HOME/.config}"/gtk-4.0/settings.ini; do
     [ -f "$f" ] || continue

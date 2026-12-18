@@ -6,16 +6,26 @@ Tiers (PROGRESS.md, "built-in MCP server"):
   read-only   always allowed, no side effects, output capped and redacted
   desktop     safe + reversible actions, allowed without a prompt, every call audited
   gated       asks on the desktop first (notification with Allow / Deny, Deny after 60 s)
-  never       not implemented at all: root, bootc switch/rollback, reboot/poweroff, disks, Secure Boot,
-              kernel args, firewall, ~/.ssh, keyrings, browser profiles, password stores
+  root        root_command (this PC, via pkexec: his password every time, never cached) and android_root (su on
+              the phone): the call must state command, why, effects, risks and undo; a full dialog (ob-approve)
+              shows all five, Allow is disabled for 5 s, Deny after 60 s; every call is audited
+  never       not implemented / refused: bootc + rpm-ostree image switching, partitioning/formatting/dd/wipefs,
+              Secure Boot/MOK, kernel args, bootloader, firmware, reboot/poweroff, ~/.ssh, keyrings,
+              browser profiles, password stores, SMS/contacts/call-log tools on the phone
+
+Access: stdio only, no network listener or socket, ever. Only Claude may start it: the parent process must be
+Claude Code (~/.local/share/claude/versions/*, or node running @anthropic-ai/claude-code) or the host side of
+distrobox-host-exec from the Claude Desktop box (/usr/libexec/flatpak-session-helper). Anything else is refused.
+This is defence in depth: any process of this user could fake it, which is why gated/root actions need a human
+click (and for root, his password).
 
 Enable: `ujust ob-mcp enable` (writes the Claude Code + Claude Desktop configs). Audit log:
 ~/.local/state/ob-mcp/audit.log (one JSON object per line).
 """
-import base64, json, os, re, shutil, subprocess, sys, tempfile, time
+import base64, json, os, re, shlex, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 HOME = Path.home()
 STATE = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state"))
@@ -88,6 +98,14 @@ def audit(tool, args, outcome):
 
 def hypr_eval(lua):
     run(["hyprctl", "eval", lua], check=True)
+
+
+def hypr_dispatch(lua_call):
+    """Hyprland 0.57 dispatch (Lua form, e.g. 'hl.dsp.focus({ window = "address:0x1" })'); the old
+    `hyprctl dispatch focuswindow …` syntax is rejected. hyprctl can print an error with exit 0, so check both."""
+    code, out = run(["hyprctl", "dispatch", lua_call])
+    if code or out.strip().lower().startswith("error"):
+        raise ToolError(f"hyprctl dispatch failed: {out.strip()[:300]}")
 
 
 class ToolError(Exception):
@@ -317,17 +335,21 @@ def t_window(args):
         raise ToolError("no window with that address")
     sel = f"address:{addr}"
     if action == "focus":
-        run(["hyprctl", "dispatch", "focuswindow", sel], check=True)
+        hypr_dispatch(f'hl.dsp.focus({{ window = "{sel}" }})')
     elif action == "close":
-        run(["hyprctl", "dispatch", "closewindow", sel], check=True)        # polite close: the app may ask to save
+        hypr_dispatch(f'hl.dsp.window.close({{ window = "{sel}" }})')   # polite close: the app may ask to save
     elif action in ("move", "resize"):
         a, b = int(args.get("x" if action == "move" else "width", -1)), int(args.get("y" if action == "move" else "height", -1))
         if action == "resize" and (a < 200 or b < 120):
             raise ToolError("width/height too small (min 200x120)")
         if action == "move" and (a < 0 or b < 0):
             raise ToolError("x and y must be >= 0 (global layout coordinates)")
-        disp = "movewindowpixel" if action == "move" else "resizewindowpixel"
-        run(["hyprctl", "dispatch", disp, f"exact {a} {b},{sel}"], check=True)
+        if action == "move":
+            hypr_dispatch(f'hl.dsp.window.move({{ x = {a}, y = {b}, window = "{sel}" }})')
+        else:   # Hyprland's resize keeps the centre; put the top-left corner back where it was
+            at = next(c["at"] for c in jrun(["hyprctl", "-j", "clients"]) if c["address"] == addr)
+            hypr_dispatch(f'hl.dsp.window.resize({{ x = {a}, y = {b}, window = "{sel}" }})')
+            hypr_dispatch(f'hl.dsp.window.move({{ x = {at[0]}, y = {at[1]}, window = "{sel}" }})')
     elif action == "minimize":
         hypr_eval(f"OB.minimize(hl.get_window('{sel}'))")
     else:
@@ -367,6 +389,204 @@ def t_replay(args):
         raise ToolError("action must be start, stop, save or record")
     code, out = run([f"{LIBEXEC}/replay", action], timeout=30)
     return text(out.strip() or f"replay {action}: exit {code}")
+
+
+# ------------------------------------------------------------------------------- v1.1: read + desktop
+
+EXTRA_PATH = [str(HOME / ".local/bin"), "/home/linuxbrew/.linuxbrew/bin"]
+
+
+def which(name):
+    return shutil.which(name, path=os.pathsep.join([os.environ.get("PATH", "/usr/bin:/bin")] + EXTRA_PATH))
+
+
+def need(name):
+    p = which(name)
+    if not p:
+        raise ToolError(f"{name} is not installed")
+    return p
+
+
+def t_stay_awake(args):
+    on, hours = args.get("on"), args.get("hours", 4)
+    if not isinstance(on, bool):
+        raise ToolError("on must be true or false")
+    if not isinstance(hours, (int, float)) or not 0.25 <= hours <= 24:
+        raise ToolError("hours must be between 0.25 and 24")
+    unit = "ob-mcp-stay-awake"
+    run(["systemctl", "--user", "stop", unit + ".service"])
+    run(["systemctl", "--user", "reset-failed", unit + ".service"])
+    if not on:
+        return text("Stay-awake released: the PC may sleep/idle again as usual.")
+    run(["systemd-run", "--user", f"--unit={unit}", "systemd-inhibit", "--what=idle:sleep",
+         "--why=Claude is working (ob-mcp stay_awake)", "sleep", f"{int(hours * 3600)}s"], check=True)
+    return text(f"The PC stays awake for {hours:g} h (user unit {unit}); call again with on=false to release early.")
+
+
+def booted_repo():
+    try:
+        st = json.loads(run(["rpm-ostree", "status", "--json", "--booted"])[1])
+        ref = st["deployments"][0].get("container-image-reference", "")
+    except (ValueError, KeyError, IndexError):
+        return None, ""
+    m = re.search(r"ghcr\.io/([^/@:]+/[^/@:]+)", ref)
+    return (m.group(1) if m else None), ref
+
+
+def t_build_status(_):
+    repo, ref = booted_repo()
+    out = {"booted": ref}
+    if not repo:
+        return as_json(out | {"note": "the booted image is not a ghcr.io image"})
+    gh = which("gh")
+    if gh:
+        code, res = run([gh, "run", "list", "-R", repo, "-L", "6", "--json",
+                         "status,conclusion,headBranch,displayTitle,createdAt,url"], timeout=30)
+        try:
+            out["ci_runs"] = json.loads(res) if not code else res.strip()[:300]
+        except ValueError:
+            out["ci_runs"] = res.strip()[:300]
+    else:
+        out["ci_runs"] = "gh not installed/authenticated on the host"
+    for tag in ("testing", "latest"):
+        code, res = run(["skopeo", "inspect", "--no-tags", "--format", "{{.Digest}} {{.Created}}",
+                         f"docker://ghcr.io/{repo.lower()}:{tag}"], timeout=60)
+        out[f"ghcr_{tag}"] = res.strip()[:200]
+    prog = HOME / "Projects/obsidian-bloom/PROGRESS.md"
+    if prog.is_file():
+        out["progress_top"] = "\n".join(prog.read_text(errors="replace").splitlines()[:25])
+    return as_json(out)
+
+
+MEDIA_ACTIONS = {"play_pause": "play-pause", "play": "play", "pause": "pause", "next": "next", "previous": "previous"}
+
+
+def t_media(args):
+    action, player = str(args.get("action", "status")), str(args.get("player", ""))
+    pc = need("playerctl")
+    if player and not re.match(r"^[A-Za-z0-9._-]+$", player):
+        raise ToolError("bad player name (see status for the list)")
+    sel = ["-p", player] if player else []
+    if action == "status":
+        lst = subprocess.run([pc, "-l"], capture_output=True, text=True, timeout=10).stdout   # "No players found" is on stderr
+        players = [x for x in lst.split() if re.match(r"^[A-Za-z0-9._-]+$", x)]
+        rows = []
+        for p in players[:8]:
+            _, meta = run([pc, "-p", p, "metadata", "--format",
+                           "{{status}}\t{{artist}}\t{{title}}\t{{album}}\t{{duration(position)}}/{{duration(mpris:length)}}"])
+            rows.append({"player": p, "now": meta.strip()})
+        return as_json(rows) if rows else text("No media players running.")
+    if action not in MEDIA_ACTIONS:
+        raise ToolError("action must be status, play_pause, play, pause, next or previous")
+    code, res = run([pc, *sel, MEDIA_ACTIONS[action]])
+    if code:
+        raise ToolError(res.strip() or "no player answered")
+    return text(f"{action} sent" + (f" to {player}" if player else ""))
+
+
+def t_clips(args):
+    limit = args.get("limit", 15)
+    if not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ToolError("limit must be 1..100")
+    videos = Path(run(["xdg-user-dir", "VIDEOS"])[1].strip() or HOME / "Videos")
+    files = []
+    for d in ("Clips", "Recordings"):
+        for f in (videos / d).glob("*"):
+            if f.is_file() and f.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov"):
+                files.append((d, f))
+    files.sort(key=lambda x: x[1].stat().st_mtime, reverse=True)
+    rows = []
+    for d, f in files[:limit]:
+        st = f.stat()
+        dur = run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(f)], timeout=15)[1].strip()
+        rows.append({"kind": d, "file": str(f), "size_mb": round(st.st_size / 1e6, 1),
+                     "date": time.strftime("%Y-%m-%d %H:%M", time.localtime(st.st_mtime)),
+                     "seconds": round(float(dur), 1) if re.match(r"^[0-9.]+$", dur) else None})
+    return as_json(rows) if rows else text(f"No clips or recordings in {videos}/Clips or {videos}/Recordings.")
+
+
+def kdc_devices():
+    kc = need("kdeconnect-cli")
+    out = run([kc, "-a", "--id-name-only"], timeout=15)[1]
+    devs = []
+    for line in out.splitlines():
+        m = re.match(r"^([0-9a-f_]{16,})\s+(.+)$", line.strip())
+        if m:
+            devs.append((m.group(1), m.group(2)))
+    return kc, devs
+
+
+def t_phone(args):
+    action = str(args.get("action", "status"))
+    kc, devs = kdc_devices()
+    if not devs:
+        raise ToolError("no paired phone is reachable over KDE Connect (same Wi-Fi/Tailscale, app open?)")
+    did = str(args.get("device_id", "")) or devs[0][0]
+    if did not in {d for d, _ in devs}:
+        raise ToolError("unknown device_id; reachable: " + ", ".join(f"{n} ({d})" for d, n in devs))
+    name = dict(devs)[did]
+    if action == "status":
+        def prop(p):
+            out = run(["gdbus", "call", "--session", "--dest", "org.kde.kdeconnect",
+                       "--object-path", f"/modules/kdeconnect/devices/{did}/battery",
+                       "--method", "org.freedesktop.DBus.Properties.Get", "org.kde.kdeconnect.device.battery", p])[1].strip()
+            m = re.match(r"^\(<(.+)>,\)$", out)      # gdbus prints (<78>,) / (<false>,)
+            v = m.group(1) if m else None
+            return int(v) if v and v.lstrip("-").isdigit() else ({"true": True, "false": False}.get(v, v))
+        return as_json({"devices": [{"id": d, "name": n} for d, n in devs],
+                        "battery": {"device": name, "charge": prop("charge"), "charging": prop("isCharging")}})
+    if action == "ring":
+        run([kc, "-d", did, "--ring"], check=True)
+        return text(f"Ringing {name}.")
+    if action == "notify":
+        msg = str(args.get("message", "")).strip()
+        if not msg or len(msg) > 500:
+            raise ToolError("message: 1..500 characters")
+        run([kc, "-d", did, "--ping-msg", msg], check=True)
+        return text(f"Notification sent to {name}.")
+    if action == "send_link":
+        url = str(args.get("target", ""))
+        if not re.match(r"^https?://\S+$", url):
+            raise ToolError("target must be an http(s) URL")
+        run([kc, "-d", did, "--share", url], check=True)
+        return text(f"Link sent to {name}.")
+    if action == "send_file":
+        p = Path(str(args.get("target", ""))).expanduser()
+        if not p.is_file():
+            raise ToolError("target must be an existing file")
+        if any(part in (".ssh", ".gnupg", ".password-store") for part in p.resolve().parts) or p.name.endswith((".key", ".pem")):
+            raise ToolError("refusing to send keys/secrets")
+        run([kc, "-d", did, "--share", str(p.resolve())], check=True)
+        return text(f"Sent {p.name} to {name}.")
+    raise ToolError("action must be status, ring, notify, send_link or send_file")
+
+
+def adb_base(args):
+    adb = need("adb")
+    serial = str(args.get("serial", ""))
+    if serial and not re.match(r"^[A-Za-z0-9._:-]+$", serial):
+        raise ToolError("bad serial")
+    return [adb] + (["-s", serial] if serial else [])
+
+
+def t_android_read(args):
+    action = str(args.get("action", "devices"))
+    a = adb_base(args)
+    if action == "devices":
+        return text(run(a[:1] + ["devices", "-l"], timeout=15)[1].strip())
+    sh = lambda *c: run(a + ["shell", *c], timeout=30)[1].strip()
+    if action == "info":
+        return as_json({"model": sh("getprop", "ro.product.model"), "android": sh("getprop", "ro.build.version.release"),
+                        "build": sh("getprop", "ro.build.display.id"), "battery": sh("dumpsys", "battery")[:800],
+                        "storage": sh("df", "-h", "/data")})
+    if action == "packages":
+        return text(sh("pm", "list", "packages", "-3"))
+    if action == "logcat":
+        lines = args.get("lines", 200)
+        if not isinstance(lines, int) or not 20 <= lines <= 2000:
+            raise ToolError("lines: 20..2000")
+        return text(run(a + ["logcat", "-d", "-t", str(lines)], timeout=30)[1] + "\n" + UNTRUSTED)
+    raise ToolError("action must be devices, info, packages or logcat")
 
 
 # ----------------------------------------------------------------------------------------------- gated
@@ -425,6 +645,131 @@ def t_restart_service(args):
     return res, ok
 
 
+# ---------------------------------------------------------------------------- v1.1: gated + root
+
+def t_android(args):
+    action = str(args.get("action", ""))
+    a = adb_base(args)
+    if action == "screenshot":
+        def do():
+            p = subprocess.run(a + ["exec-out", "screencap", "-p"], capture_output=True, timeout=30)
+            if p.returncode or not p.stdout.startswith(b"\x89PNG"):
+                raise ToolError("screencap failed: " + p.stderr.decode(errors="replace")[:200])
+            return [{"type": "image", "data": base64.b64encode(p.stdout).decode(), "mimeType": "image/png"},
+                    {"type": "text", "text": "Phone screenshot. " + UNTRUSTED}]
+        ok, res = gated("Take a screenshot of your phone's screen (may show personal content)?", do)
+        return res, ok
+    if action in ("install", "push"):
+        src = Path(str(args.get("path", ""))).expanduser()
+        if not src.is_file():
+            raise ToolError("path must be an existing file on the PC")
+        if action == "install":
+            if src.suffix.lower() != ".apk":
+                raise ToolError("install needs an .apk")
+            cmd = a + ["install", "-r", str(src.resolve())]
+        else:
+            dest = str(args.get("dest", "/sdcard/Download/"))
+            if not dest.startswith("/sdcard/"):
+                raise ToolError("dest must be under /sdcard/")
+            cmd = a + ["push", str(src.resolve()), dest]
+    elif action == "uninstall":
+        pkg = str(args.get("package", ""))
+        if not re.match(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$", pkg):
+            raise ToolError("package must look like com.example.app")
+        cmd = a + ["uninstall", pkg]
+    elif action == "pull":
+        src = str(args.get("path", ""))
+        if not src.startswith("/sdcard/"):
+            raise ToolError("path must be under /sdcard/ (non-root)")
+        dest = HOME / "Downloads/phone"
+        dest.mkdir(parents=True, exist_ok=True)
+        cmd = a + ["pull", src, str(dest)]
+    elif action == "tap":
+        x, y = args.get("x"), args.get("y")
+        if not all(isinstance(v, int) and 0 <= v <= 10000 for v in (x, y)):
+            raise ToolError("x and y must be screen pixels")
+        cmd = a + ["shell", "input", "tap", str(x), str(y)]
+    elif action == "text":
+        t = str(args.get("text", ""))
+        if not t or len(t) > 500:
+            raise ToolError("text: 1..500 characters")
+        cmd = a + ["shell", "input text " + shlex.quote(t.replace(" ", "%s"))]
+    elif action == "shell":
+        c = str(args.get("command", "")).strip()
+        if not c or len(c) > 2000:
+            raise ToolError("command: 1..2000 characters")
+        if re.search(r"(^|[;&|`$(\s])su(\s|$)", c):
+            raise ToolError("root goes through android_root (asks with the full dialog)")
+        cmd = a + ["shell", c]
+    else:
+        raise ToolError("action must be screenshot, install, uninstall, push, pull, tap, text or shell")
+    shown = " ".join(cmd[1:])
+    safe = shown.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")   # notifications may render markup
+    ok, res = gated(f"Run on your phone:\n{safe}",
+                    lambda: text(f"$ adb {shown}\n" + run(cmd, timeout=300)[1].strip()[-6000:]))
+    return res, ok
+
+
+APPROVE_DIR = "/usr/share/obsidian-bloom/ob-approve"
+ROOT_FIELDS = ("command", "why", "effects", "risks", "undo")
+
+
+def approve(title, fields, pkexec=False):
+    """Full approval dialog (ob-approve): all five fields shown in full, Allow disabled for 5 s, Deny after 60 s."""
+    env = dict(os.environ, OB_APPROVE_TITLE=title, OB_APPROVE_PKEXEC="1" if pkexec else "0",
+               QT_QPA_PLATFORM=os.environ.get("QT_QPA_PLATFORM", "wayland"))
+    for k in ROOT_FIELDS:
+        env["OB_APPROVE_" + k.upper()] = fields[k]
+    try:
+        p = subprocess.run(["qs", "-p", APPROVE_DIR], env=env, capture_output=True, text=True, timeout=75)
+        return p.returncode == 0 and "OB_APPROVE_ALLOW" in p.stdout   # both: exit code and an explicit token
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        return False
+
+
+def root_fields(args):
+    f = {k: str(args.get(k, "")).strip() for k in ROOT_FIELDS}
+    missing = [k for k in ROOT_FIELDS if len(f[k]) < (1 if k == "command" else 3)]   # short commands (id, ls) are fine
+    if missing:
+        raise ToolError("required, in plain words: " + ", ".join(missing))
+    if len(f["command"]) > 4000:
+        raise ToolError("command too long")
+    return f
+
+
+# bootc/rpm-ostree image switching, disks, boot chain, firmware: the owner runs these himself
+# A convenience filter, not a sandbox (encoding tricks get past any regex): the real gates are the dialog + password.
+ROOT_REFUSE = re.compile(
+    r"(?<![\w.-])(bootc\s+(switch|rollback|install|upgrade|edit|usr-overlay)|"
+    r"rpm-ostree\b.*\b(rebase|rollback|reset|deploy|kargs|override|initramfs|uninstall|install|upgrade|cancel)|"
+    r"ostree\s+admin|mkfs(\.\w+)?|wipefs|dd|parted|fdisk|sfdisk|sgdisk|gdisk|cfdisk|blkdiscard|cryptsetup|"
+    r"lvremove|vgremove|pvremove|mokutil|sbctl|efibootmgr|grub2?-\w+|grubby|bootupctl|kernel-install|dracut|"
+    r"fwupdmgr|flashrom|bootctl|reboot|poweroff|halt|shutdown|kexec|init\s+[06]|"
+    r"systemctl\s+(\S+\s+)*(reboot|poweroff|halt|kexec|soft-reboot|hibernate|suspend))(?![\w.-])")
+
+
+def t_root_command(args):
+    f = root_fields(args)
+    if ROOT_REFUSE.search(f["command"]):
+        raise ToolError("refused by design (image switching, disks, boot chain, Secure Boot, kernel args or firmware "
+                        "can brick or lock the owner out): tell the owner the exact command so he can run it himself")
+    if not approve("Claude asks to run a command as root on this PC", f, pkexec=True):
+        return text("Denied (or no answer within 60 s). Nothing ran."), False
+    code, out = run(["pkexec", "/bin/sh", "-c", f["command"]], timeout=600)
+    if code in (126, 127) and (not out.strip() or re.search(r"(?i)not authorized|dismissed|authentication|cannot run", out)):
+        return text(f"The password prompt was cancelled or failed (pkexec exit {code}). Nothing ran."), False
+    return text(f"$ {f['command']}\nexit {code}\n{out.strip()[-8000:]}"), True
+
+
+def t_android_root(args):
+    f = root_fields(args)
+    a = adb_base(args)
+    if not approve("Claude asks to run a command as root (su) on your phone", f):
+        return text("Denied (or no answer within 60 s). Nothing ran on the phone."), False
+    code, out = run(a + ["shell", "su -c " + shlex.quote(f["command"])], timeout=300)
+    return text(f"$ su -c {f['command']}\nexit {code}\n{out.strip()[-8000:]}\n" + UNTRUSTED), True
+
+
 # ------------------------------------------------------------------------------------------- registry
 
 def S(props=None, required=()):
@@ -470,6 +815,48 @@ TOOLS = {
     "stage_update": ("gated", t_stage_update, "Download and stage the next OS image (no reboot). Asks on the desktop first.", S()),
     "restart_user_service": ("gated", t_restart_service, "Restart one of the user's systemd services. Asks on the desktop first.",
                              S({"unit": {"type": "string"}}, ["unit"])),
+
+    # v1.1
+    "build_status": ("read", t_build_status, "Obsidian Bloom builds: latest CI runs, the :testing/:latest image digests on "
+                     "ghcr.io, the booted image, and the top of PROGRESS.md.", S()),
+    "clips": ("read", t_clips, "Recent instant-replay clips and recordings (~/Videos/Clips, ~/Videos/Recordings): file, size, date, length.",
+              S({"limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 15}})),
+    "android_info": ("read", t_android_read, "Android phone over ADB (USB or wireless): connected devices, model/version/"
+                     "battery/storage, third-party packages, or the last N logcat lines. " + UNTRUSTED,
+                     S({"action": {"type": "string", "enum": ["devices", "info", "packages", "logcat"]},
+                        "serial": {"type": "string"}, "lines": {"type": "integer", "minimum": 20, "maximum": 2000}}, ["action"])),
+    "stay_awake": ("desktop", t_stay_awake, "Keep the PC from idling/sleeping for some hours (or release it with on=false).",
+                   S({"on": {"type": "boolean"}, "hours": {"type": "number", "minimum": 0.25, "maximum": 24, "default": 4}}, ["on"])),
+    "media": ("desktop", t_media, "Media players (MPRIS, e.g. Voltage, Firefox, Spotify): what's playing, or play/pause/next/previous. " + UNTRUSTED,
+              S({"action": {"type": "string", "enum": ["status", "play_pause", "play", "pause", "next", "previous"]},
+                 "player": {"type": "string"}}, ["action"])),
+    "phone": ("desktop", t_phone, "The owner's phone over KDE Connect: status (devices, battery), ring it, push a notification "
+              "(message), send a link (target URL) or a file (target path).",
+              S({"action": {"type": "string", "enum": ["status", "ring", "notify", "send_link", "send_file"]},
+                 "message": {"type": "string"}, "target": {"type": "string"}, "device_id": {"type": "string"}}, ["action"])),
+    "android": ("gated", t_android, "Phone actions over ADB, each asked on the desktop first: screenshot, install (APK path), "
+                "uninstall (package), push (path -> dest under /sdcard), pull (/sdcard path -> ~/Downloads/phone), tap (x, y), "
+                "text, shell (non-root command). Root goes through android_root.",
+                S({"action": {"type": "string", "enum": ["screenshot", "install", "uninstall", "push", "pull", "tap", "text", "shell"]},
+                   "serial": {"type": "string"}, "path": {"type": "string"}, "dest": {"type": "string"}, "package": {"type": "string"},
+                   "x": {"type": "integer"}, "y": {"type": "integer"}, "text": {"type": "string"}, "command": {"type": "string"}}, ["action"])),
+    "root_command": ("gated", t_root_command, (
+        "Run ONE command as root on this PC via pkexec: a dialog shows all five fields to the owner (Allow disabled for 5 s, "
+        "Deny after 60 s), then he types his password. BEFORE calling, double-check the command: syntax, exact target paths/"
+        "devices/services, scope, side effects; prefer the smallest command that does the job; never chain or hide extra "
+        "commands, never use it to work around a refusal. Explain each field in plain words. Image switching (bootc, "
+        "rpm-ostree rebase/override/kargs), disks (partition/format/dd/wipefs), Secure Boot/MOK, bootloader and firmware "
+        "are refused: give the owner the command instead."),
+        S({"command": {"type": "string", "description": "the exact shell command, run with /bin/sh -c as root"},
+           "why": {"type": "string"}, "effects": {"type": "string", "description": "exactly what changes: files, services, packages"},
+           "risks": {"type": "string", "description": "the worst realistic outcome"},
+           "undo": {"type": "string", "description": "how to reverse it, or 'irreversible'"}}, ROOT_FIELDS)),
+    "android_root": ("gated", t_android_root, "Run ONE command as root (su -c) on the phone over ADB. Same rules as root_command: "
+                     "all five fields shown in a dialog, Allow disabled for 5 s, Deny after 60 s, asked every single time. "
+                     "Double-check the command first; never chain or hide extra commands; no reading SMS/contacts/call logs/"
+                     "account stores unless the owner explicitly asked for exactly that.",
+                     S({"command": {"type": "string"}, "why": {"type": "string"}, "effects": {"type": "string"},
+                        "risks": {"type": "string"}, "undo": {"type": "string"}, "serial": {"type": "string"}}, ROOT_FIELDS)),
 }
 
 
@@ -497,7 +884,9 @@ def call_tool(name, args):
 INSTRUCTIONS = (
     "Obsidian Bloom PC (the owner's, Bazzite-based, Hyprland session). Read-only tools are free to use; desktop "
     "tools act on his live screen, so say what you are about to do; gated tools pop an Allow/Deny prompt on his "
-    "desktop. Root, reboot, OS switching, disks and secrets are not available here by design. " + UNTRUSTED)
+    "desktop. root_command / android_root show the owner a full dialog (and need his password on the PC): use them "
+    "only when he asked for that change, and double-check every command first. Reboot, OS switching, disks and secrets "
+    "are not available here by design. " + UNTRUSTED)
 
 
 def handle(msg):
@@ -513,8 +902,8 @@ def handle(msg):
     if method == "tools/list":
         tiers = {"read": "[read-only] ", "desktop": "[desktop action] ", "gated": "[asks first] "}
         return {"tools": [{"name": n, "description": tiers[t] + d, "inputSchema": s,
-                           "annotations": {"readOnlyHint": t == "read", "destructiveHint": False,
-                                           "openWorldHint": n in ("open", "flatpak", "stage_update")}}
+                           "annotations": {"readOnlyHint": t == "read", "destructiveHint": n in ("root_command", "android_root", "android"),
+                                           "openWorldHint": n in ("open", "flatpak", "stage_update", "build_status", "phone", "android", "android_root")}}
                           for n, (t, _, d, s) in TOOLS.items()]}
     if method == "tools/call":
         return call_tool(params.get("name"), params.get("arguments") or {})
@@ -544,7 +933,28 @@ def main():
         sys.stdout.flush()
 
 
+def parent_allowed():
+    """Claude Code, or the host side of distrobox-host-exec (Claude Desktop's box). See the header."""
+    pp = os.getppid()
+    try:
+        exe = os.path.realpath(f"/proc/{pp}/exe")
+        argv = Path(f"/proc/{pp}/cmdline").read_bytes().split(b"\0")
+    except OSError:
+        return False, "?"
+    versions = os.path.realpath(HOME / ".local/share/claude/versions") + "/"   # /home -> /var/home on Atomic Fedora
+    if exe.startswith(versions) or exe == "/usr/libexec/flatpak-session-helper":
+        return True, exe
+    if os.path.basename(exe).startswith("node") and any(b"@anthropic-ai/claude-code" in a for a in argv[1:3]):
+        return True, exe
+    return False, exe
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
         print(__doc__); sys.exit(0)
+    ok, who = parent_allowed()
+    if not ok:
+        audit("-", {"parent": who}, "refused: not started by Claude")
+        sys.stderr.write(f"ob-mcp: refusing to run: started by {who}, not by Claude Code / Claude Desktop\n")
+        sys.exit(1)
     main()

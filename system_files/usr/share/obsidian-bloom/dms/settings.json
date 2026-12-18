@@ -12,7 +12,13 @@
       "autoHide": true,
       "taskbarAlign": "center",
       "restoreSpecialWorkspaceOnClick": true,
-      "indicatorStyle": "circle"
+      "indicatorStyle": "circle",
+      "transparency": 0.62,
+      "borderEnabled": true,
+      "borderColor": "primary",
+      "borderOpacity": 0.55,
+      "borderThickness": 1,
+      "margin": 14
     }
   ],
   "desktopWidgetInstances": [
@@ -107,6 +113,12 @@
     },
     {
       "id": "plugin_obStudyMode",
+      "enabled": true,
+      "w": 2,
+      "h": 1
+    },
+    {
+      "id": "plugin_obWallpaper",
       "enabled": true,
       "w": 2,
       "h": 1
@@ -382,5 +394,7 @@
   "lockScreenFontFamily": "Outfit",
   "lockDateFormat": "dddd, MMMM d",
   "soundVolumeChanged": false,
-  "soundLogin": true
+  "soundLogin": true,
+  "customPowerActionReboot": "/usr/libexec/obsidian-bloom/ob-graceful-power reboot",
+  "customPowerActionPowerOff": "/usr/libexec/obsidian-bloom/ob-graceful-power poweroff"
 }

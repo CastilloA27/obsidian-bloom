@@ -10,6 +10,12 @@ mapfile -t walls < <(find "$HOME/Pictures/Wallpapers" /usr/share/obsidian-bloom/
 # Prefer wallpapers tagged for the current mode (name contains -night/-day) when any exist
 mapfile -t tagged < <(printf '%s\n' "${walls[@]}" | grep -- "-$mode\.")
 (( ${#tagged[@]} )) && walls=("${tagged[@]}")
+# Prefer animated wallpapers (video loops, e.g. the bundled fluid pair) when any are left, unless switched off
+# with: touch ~/.local/state/obsidian-bloom/no-animated-wallpaper
+if [ ! -e "$STATE/no-animated-wallpaper" ]; then
+    mapfile -t animated < <(printf '%s\n' "${walls[@]}" | grep -iE '\.(mp4|webm)$')
+    (( ${#animated[@]} )) && walls=("${animated[@]}")
+fi
 i=$(( ( $(cat "$STATE/wallpaper-index" 2>/dev/null || echo -1) + 1 ) % ${#walls[@]} ))
 echo "$i" > "$STATE/wallpaper-index"
 # DMS may still be starting (and loads its saved wallpaper on startup), so keep setting it until
