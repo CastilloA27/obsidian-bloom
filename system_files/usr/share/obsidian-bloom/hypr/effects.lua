@@ -47,14 +47,14 @@ OB.EFFECTS = {
       apply = function(on) hl.animation({ leaf = "borderangle", enabled = on, speed = 70, bezier = "smooth", style = "loop" }) end },
     { id = "blur_popups", name = "Blur behind menus", desc = "Right-click menus and popups are frosted glass.", default = true,
       apply = function(on) hl.config({ decoration = { blur = { popups = on } } }) end },
-    { id = "frosted_bars", name = "Frosted title bars", desc = "Title bars become more see-through, with the blur showing.", default = false,
+    { id = "frosted_bars", name = "Frosted title bars", desc = "Title bars become more see-through, with the blur showing.", default = true,
       apply = function(on)
           local b = BAR[mode()]
           hyprbars({ bar_color = "rgba(" .. b.rgb .. (on and b.frosted or b.alpha) .. ")", bar_blur = true })
       end },
-    { id = "glass_inactive", name = "Glassy unfocused windows", desc = "Unfocused windows turn 8% see-through over blur.", default = false,
+    { id = "glass_inactive", name = "Glassy unfocused windows", desc = "Unfocused windows turn 8% see-through over blur.", default = true,
       apply = function(on) hl.config({ decoration = { inactive_opacity = on and 0.92 or 1.0 } }) end },
-    { id = "glass_rim", name = "Light rim on glass", desc = "A thin inner highlight along window edges, like light on glass.", default = false,
+    { id = "glass_rim", name = "Light rim on glass", desc = "A thin inner highlight along window edges, like light on glass.", default = true,
       apply = function(on)
           hl.config({ decoration = { glow = { enabled = on, range = 3, render_power = 3,
               color = mode() == "day" and "rgba(FFFFFF66)" or "rgba(FFFFFF24)",
