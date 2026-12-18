@@ -25,10 +25,14 @@ want=${1:-}
 cur=$(current)
 if [[ -z $want ]]; then echo "$cur"; exit 0; fi
 if [[ $want == next ]]; then
-    want=${STYLES[0]}
-    for i in "${!STYLES[@]}"; do
-        [[ ${STYLES[$i]} == "$cur" ]] && want=${STYLES[$(( (i + 1) % ${#STYLES[@]} ))]}
+    start=-1   # the style after the current one that is actually installed
+    for i in "${!STYLES[@]}"; do [[ ${STYLES[$i]} == "$cur" ]] && start=$i; done
+    want=
+    for k in 1 2 3 4; do
+        s=${STYLES[$(( (start + k) % ${#STYLES[@]} ))]}
+        [[ -f $(file_for "$s") ]] && { want=$s; break; }
     done
+    [[ -n $want ]] || exit 1
 fi
 f=$(file_for "$want")
 [[ -f $f ]] || { echo "no such style: $want" >&2; exit 1; }
