@@ -9,6 +9,7 @@ _build-*/**
 *_chunkah_*
 *_rpm-ostree_*
 plugins/*/*.so
+plugins/*/*.moc
 .local-backups/
 __pycache__/
 *.pyc
