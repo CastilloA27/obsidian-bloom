@@ -1,14 +1,15 @@
 #!/usr/bin/bash
 # Boot an Obsidian Bloom image in a throwaway VM and check that login and the desktop work.
-# Usage: vm-test.sh [image] [--keep]
+# Usage: vm-test.sh [image] [--keep] [--overlay]
 #   image   default ghcr.io/castilloa27/obsidian-bloom:testing (pulled if newer)
+#   --overlay  put this checkout's system_files on top of the image (test files before CI builds them)
 #   --keep  leave the VM running (stop it with: podman stop obvm)
 # Results and screenshots: ~/.cache/ob-vm/. Nothing on this PC changes; the VM has no NVIDIA GPU,
 # one virtual screen and software rendering, so speed, VRR and games can't be judged here.
 set -uo pipefail
 export PATH=$PATH:/home/linuxbrew/.linuxbrew/bin
-IMG=ghcr.io/castilloa27/obsidian-bloom:testing KEEP=0
-for a in "$@"; do case $a in --keep) KEEP=1 ;; *) IMG=$a ;; esac; done
+IMG=ghcr.io/castilloa27/obsidian-bloom:testing KEEP=0 OVERLAY=
+for a in "$@"; do case $a in --keep) KEEP=1 ;; --overlay) OVERLAY='COPY files/ /' ;; *) IMG=$a ;; esac; done
 OUT=~/.cache/ob-vm; rm -rf "$OUT/log" "$OUT/shots"; mkdir -p "$OUT/log" "$OUT/shots" "$OUT/layer"
 fails=0
 ok() { echo "PASS  $1"; }
@@ -20,8 +21,10 @@ check() { local n=$1; shift; if "$@" >/dev/null 2>&1; then ok "$n"; else bad "$n
 # Test-only layer: sshd (off in Bazzite) with a throwaway key, a user, autologin into the session, and the /var folders a real install has.
 [ -f "$OUT/key" ] || ssh-keygen -q -t ed25519 -N '' -C obvm -f "$OUT/key"
 cp "$OUT/key.pub" "$OUT/layer/key.pub"
+mkdir -p "$OUT/layer/files"; [ -z "$OVERLAY" ] || rsync -a --delete "$(dirname "$0")/../system_files/" "$OUT/layer/files/"
 cat >"$OUT/layer/Containerfile" <<L
 FROM $IMG
+$OVERLAY
 COPY key.pub /etc/ssh/ob-vm.keys
 RUN chmod 644 /etc/ssh/ob-vm.keys && printf 'AuthorizedKeysFile /etc/ssh/ob-vm.keys\\nPermitRootLogin prohibit-password\\n' >/etc/ssh/sshd_config.d/00-ob-vm.conf && systemctl enable sshd.service
 RUN useradd -M -u 1000 -d /var/home/tester -s /usr/bin/bash tester && echo tester:bloom | chpasswd && \\
