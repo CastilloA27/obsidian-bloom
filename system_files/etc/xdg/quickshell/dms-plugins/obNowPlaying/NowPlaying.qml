@@ -48,13 +48,59 @@ DesktopPluginComponent {
             color: Qt.rgba(0, 0, 0, 0.45)
         }
 
+        // Glass body: a blurred wash of the album art, tinted dark (light in day mode), with light falling on the top edge
+        Rectangle { id: cardMask; anchors.fill: parent; radius: bg.radius; visible: false; layer.enabled: true }
+        Image {
+            id: washImg
+            anchors.fill: parent
+            source: root.art
+            sourceSize: Qt.size(96, 96)
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            visible: false
+        }
+        MultiEffect {
+            anchors.fill: parent
+            source: washImg
+            autoPaddingEnabled: false
+            blurEnabled: true
+            blur: 1
+            blurMax: 64
+            saturation: 0.35
+            maskEnabled: true
+            maskSource: cardMask
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1.0
+            opacity: washImg.status === Image.Ready ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+        }
         Rectangle {
             id: bg
             anchors.fill: parent
             radius: 18
-            color: Theme.withAlpha(Theme.surfaceContainer, 0.72)
+            color: Theme.withAlpha(Theme.surfaceContainer, washImg.status === Image.Ready ? 0.7 : 0.6)
             border.width: 1
-            border.color: Theme.withAlpha(Theme.outline, 0.35)
+            border.color: Theme.withAlpha(Theme.primary, 0.35)
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: bg.radius
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.rgba(1, 1, 1, Theme.isLightMode ? 0.4 : 0.11) }
+                GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, Theme.isLightMode ? 0.12 : 0.025) }
+                GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
+            }
+        }
+        Rectangle {
+            x: bg.radius * 0.6
+            width: parent.width - 2 * x
+            height: 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0) }
+                GradientStop { position: 0.28; color: Qt.rgba(1, 1, 1, Theme.isLightMode ? 0.95 : 0.55) }
+                GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
+            }
         }
 
         Rectangle {
@@ -116,7 +162,7 @@ DesktopPluginComponent {
             Text {
                 width: parent.width
                 text: MprisController.stableArtist || root.player?.trackArtist || (root.player?.identity ?? "")
-                color: Theme.surfaceVariantText
+                color: Theme.withAlpha(Theme.surfaceText, 0.78)
                 font.family: Theme.fontFamily
                 font.pixelSize: 13
                 elide: Text.ElideRight
