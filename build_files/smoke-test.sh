@@ -274,6 +274,11 @@ done
 [ ! -L "$AH/.config/gtk-3.0/obsidian-bloom.css" ] && cmp -s "$AH/.config/gtk-3.0/obsidian-bloom.css" /usr/share/obsidian-bloom/themes/day/gtk.css \
     && pass "GTK theme copied, follows day/night" || fail "GTK theme copy (apply-mode)"
 
+# The shell survives icon lookups on two threads at once (needs the preloaded lock; crashes within seconds without it)
+ROUT=$(/ctx/plugins/qt-icon-lock/race-test.sh /usr/lib64/obsidian-bloom/qt-icon-lock.so 2>&1) \
+    && grep -q qt-icon-lock /usr/libexec/obsidian-bloom/dms-launch \
+    && pass "shell icon lock" || fail "shell icon lock: $ROUT"
+
 # KDE apps load our style (live colours + glass Dolphin). Built on a newer Qt it is refused and apps use Breeze: only a warning.
 QH=$(mktemp -d)
 HOME=$QH XDG_RUNTIME_DIR=$QH QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES='qt.core.plugin*=true' \

@@ -101,6 +101,9 @@ install -Dm755 "$SRC/genie/genie.so" /staging/usr/lib64/hyprland/plugins/genie.s
 # (a 60 Hz side monitor made every DMS animation 60 Hz on the 240 Hz main screen). Preloaded into DMS only.
 gcc -O2 -shared -fPIC -o /tmp/qt-max-refresh.so /ctx/plugins/qt-max-refresh/qt-max-refresh.c -ldl
 install -Dm755 /tmp/qt-max-refresh.so /staging/usr/lib64/obsidian-bloom/qt-max-refresh.so
+# Shell crash at login: Quickshell loads icons on two threads, Qt's/KDE's icon code can't take that. Preloaded into DMS only.
+gcc -O2 -Wall -shared -fPIC -o /tmp/qt-icon-lock.so /ctx/plugins/qt-icon-lock/qt-icon-lock.c -ldl
+install -Dm755 /tmp/qt-icon-lock.so /staging/usr/lib64/obsidian-bloom/qt-icon-lock.so
 
 # Qt style for KDE apps in our session: live colours, glass Dolphin (see plugins/glass-style). A Qt plugin built on
 # a newer Qt than the final image is refused by it; apps then simply use Breeze (the smoke test reports it).

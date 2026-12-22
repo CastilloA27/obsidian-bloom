@@ -1,13 +1,20 @@
 #!/bin/bash
-# Start DMS (installed, patched UI) animating at the fastest monitor's refresh rate.
-# qt-max-refresh.so makes Qt use that rate instead of the primary screen's (see plugins/qt-max-refresh).
-# Off switch: touch ~/.local/state/obsidian-bloom/no-qt-max-refresh
-SHIM=/usr/lib64/obsidian-bloom/qt-max-refresh.so
+# Start DMS (installed, patched UI) with our two small Qt fixes preloaded (into DMS only, see plugins/):
+#   qt-icon-lock.so    one icon lookup at a time; without it the shell can crash while many icons load (login)
+#   qt-max-refresh.so  animate at the fastest monitor's refresh rate instead of the primary screen's
+# Off switches: touch ~/.local/state/obsidian-bloom/no-qt-max-refresh (or no-qt-icon-lock)
+LIB=/usr/lib64/obsidian-bloom
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom"
 rate=$(hyprctl monitors -j 2>/dev/null | python3 -c 'import sys,json
 try: print(round(max(m["refreshRate"] for m in json.load(sys.stdin))))
 except Exception: pass' 2>/dev/null)
-if [ -f "$SHIM" ] && [ -n "$rate" ] && [ ! -e "$STATE/no-qt-max-refresh" ]; then
-    exec env LD_PRELOAD="$SHIM" OB_QT_REFRESH_RATE="$rate" dms run -c /usr/share/quickshell/dms
+pre=()
+[ -f "$LIB/qt-icon-lock.so" ] && [ ! -e "$STATE/no-qt-icon-lock" ] && pre+=("$LIB/qt-icon-lock.so")
+if [ -f "$LIB/qt-max-refresh.so" ] && [ -n "$rate" ] && [ ! -e "$STATE/no-qt-max-refresh" ]; then
+    pre+=("$LIB/qt-max-refresh.so")
+    export OB_QT_REFRESH_RATE="$rate"
+fi
+if [ ${#pre[@]} -gt 0 ]; then
+    exec env LD_PRELOAD="$(IFS=:; echo "${pre[*]}")" dms run -c /usr/share/quickshell/dms
 fi
 exec dms run -c /usr/share/quickshell/dms
