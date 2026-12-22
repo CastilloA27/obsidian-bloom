@@ -5,6 +5,7 @@
 #   replay toggle   Alt+Shift+F10  turn the replay buffer off/on (remembered across logins)
 #   replay record   Alt+F9         start/stop a normal recording (~/Videos/Recordings)
 #   replay stop|start               pause/resume the buffer (Study Mode); start respects the user's off switch
+#   replay end                      ExecStop: end the recorder itself
 #   replay after                    ExecStopPost: picker cancelled on first start -> buffer off, no re-prompt loop
 # The first start asks once which screen to capture (portal picker); the choice is remembered.
 APP=com.dec05eba.gpu_screen_recorder
@@ -19,6 +20,11 @@ gsr_with() { local p; for p in $(pgrep -u "$UID" -x gpu-screen-reco); do
 replay_pid() { gsr_with ' -r [0-9]+ '; }
 rec_pid()    { gsr_with " -o $RECS/"; }
 installed()  { flatpak info "$APP" >/dev/null 2>&1; }
+# Is the recorder really getting the screen? (its process stays up even when the capture stream has died)
+capturing()  { pw-link -l 2>/dev/null | grep -A1 '^gpu-screen-recorder:input' | grep -q '|<- xdg-desktop-portal'; }
+# flatpak runs the recorder in its own scope, so systemd stopping our unit doesn't reach it
+end_replay() { local p; p=$(replay_pid); [ -n "$p" ] || return 0; kill -INT "$p" 2>/dev/null
+    for _ in $(seq 20); do kill -0 "$p" 2>/dev/null || return 0; sleep 0.1; done; kill -KILL "$p" 2>/dev/null; }
 newest()     { ls -t "$1"/*.mp4 2>/dev/null | head -1; }
 
 case "${1:-}" in
@@ -27,6 +33,7 @@ run)
     [ -e "$STATE/replay-off" ] && { echo "replay turned off by the user"; exit 0; }
     [ -e "$STATE/studymode" ] && [ "$(cat "$STATE/studymode")" = on ] && { echo "Study Mode is on"; exit 0; }
     mkdir -p "$CLIPS" "$RECS" "$STATE"; rm -f "$STATE/recording"
+    end_replay   # never two buffers at once (each holds ~300 MB)
     # First start: the portal asks which screen to capture. Say why before the dialog appears.
     [ -s "$STATE/gsr-replay-token" ] || ICON=media-record note "Instant Replay: pick a screen (asked once)" \
         "Choose the Acer (DP-2), keep \"Remember this choice\" ticked, then Share. Cancel turns instant replay off."
@@ -43,13 +50,18 @@ after)  # ExecStopPost: the recorder failed before a screen was ever chosen (pic
         mkdir -p "$STATE"; touch "$STATE/replay-off"
         ICON=media-playback-stop note "Instant replay is off" "No screen was chosen. Alt+Shift+F10 turns it on and asks again."
     fi; exit 0 ;;
-stop)   # used by toggle and Study Mode; flatpak keeps the recorder in its own scope, so make sure it ends
+end)    end_replay; exit 0 ;;   # ExecStop
+stop)   # used by toggle and Study Mode
     systemctl --user stop obsidian-bloom-replay.service
-    pid=$(replay_pid); [ -n "$pid" ] && kill -INT "$pid"; rm -f "$STATE/recording"; exit 0 ;;
+    end_replay; rm -f "$STATE/recording"; exit 0 ;;
 start)  [ -e "$STATE/replay-off" ] || systemctl --user start obsidian-bloom-replay.service; exit 0 ;;
 save)
     pid=$(replay_pid)
     if [ -z "$pid" ]; then ICON=dialog-information note "Instant replay is off" "Turn it on with Alt+Shift+F10."; exit 1; fi
+    if ! capturing; then   # e.g. the screen-share service restarted: say so instead of saving a frozen clip
+        systemctl --user restart obsidian-bloom-replay.service
+        ICON=dialog-warning note "Clip not saved" "Instant replay had lost the screen. It's running again now."; exit 1
+    fi
     before=$(newest "$CLIPS")
     kill -USR1 "$pid"
     for _ in $(seq 30); do sleep 0.5; now=$(newest "$CLIPS"); [ -n "$now" ] && [ "$now" != "$before" ] && break; done
