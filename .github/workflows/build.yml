@@ -153,13 +153,16 @@ jobs:
           ALIAS_TAGS: ${{ steps.gen-build-tags.outputs.alias_tags }}
         run: |
           set -euox pipefail
+          # Push once, under the tag that names this commit. Pushing per tag can give each tag a
+          # different digest, and only one digest gets signed: signed updates would then be refused.
+          sha=$(git rev-parse --short HEAD)
+          first=
           for tag in ${ALIAS_TAGS}; do
-            podman push --digestfile=/tmp/digestfile ${IMAGE_NAME}:${tag} ${IMAGE_REGISTRY}/${IMAGE_NAME}:${tag}
+            case ${tag} in *"${sha}"*) first=${tag}; break ;; esac
+            first=${tag}
           done
-
-          digest=$(< /tmp/digestfile)
-
-          echo "digest=${digest}" >> $GITHUB_OUTPUT
+          podman push --retry 3 --digestfile=/tmp/digestfile ${IMAGE_NAME}:${first} ${IMAGE_REGISTRY}/${IMAGE_NAME}:${first}
+          echo "digest=$(< /tmp/digestfile)" >> $GITHUB_OUTPUT
 
       # This section is optional and only needs to be enabled if you plan on distributing
       # your project for others to consume. You will need to create a public and private key
@@ -184,4 +187,19 @@ jobs:
           # https://github.com/coreos/rpm-ostree/issues/5509
           # use old bundle format, so we can use newer cosign 3.X.X instead of 2.X.X
           cosign sign -y --new-bundle-format=false --use-signing-config=false --key env://COSIGN_PRIVATE_KEY ${IMAGE_REGISTRY}/${IMAGE_NAME}@${DIGEST}
+
+      # The moving tags (latest, testing) only ever point at an image that is already signed.
+      - name: Publish tags
+        if: github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || github.ref == 'refs/heads/testing')
+        env:
+          ALIAS_TAGS: ${{ steps.gen-build-tags.outputs.alias_tags }}
+          DIGEST: ${{ steps.push-image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          image=${IMAGE_REGISTRY}/${IMAGE_NAME}
+          cosign verify --key cosign.pub --new-bundle-format=false --insecure-ignore-tlog=true "${image}@${DIGEST}" >/dev/null
+          for tag in ${ALIAS_TAGS}; do
+            skopeo copy --retry-times 3 --preserve-digests "docker://${image}@${DIGEST}" "docker://${image}:${tag}"
+            [ "$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://${image}:${tag}")" = "${DIGEST}" ]
+          done
 
