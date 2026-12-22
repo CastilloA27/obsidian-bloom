@@ -275,6 +275,16 @@ done
 [ ! -L "$AH/.config/gtk-3.0/obsidian-bloom.css" ] && cmp -s "$AH/.config/gtk-3.0/obsidian-bloom.css" /usr/share/obsidian-bloom/themes/day/gtk.css \
     && pass "GTK theme copied, follows day/night" || fail "GTK theme copy (apply-mode)"
 
+# KDE apps load our style (live colours + glass Dolphin). Built on a newer Qt it is refused and apps use Breeze: only a warning.
+QH=$(mktemp -d)
+HOME=$QH XDG_RUNTIME_DIR=$QH QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES='qt.core.plugin*=true' \
+    QT_STYLE_OVERRIDE=ObsidianGlass dbus-run-session dolphin "$QH" >"$QH/log" 2>&1 &
+QJ=$!; sleep 10; QP=$(pgrep -n -x dolphin || true)
+if [ -n "$QP" ] && grep -q obsidian-glass.so "/proc/$QP/maps"; then pass "KDE style loads, Dolphin stays up"
+elif [ -n "$QP" ] && grep -qi 'incompatible Qt' "$QH/log"; then echo "::warning::obsidian-glass.so was built on a newer Qt than the image; KDE apps use plain Breeze"
+else fail "KDE style: Dolphin $([ -n "$QP" ] && echo "up without it" || echo gone); $(tail -3 "$QH/log")"; fi
+kill $QP $QJ 2>/dev/null; wait $QJ 2>/dev/null; rm -rf "$QH"
+
 # 11. No COPR repos left enabled in the image
 ls /etc/yum.repos.d/ | grep -qi avengemedia && fail "COPR repo files left in image" || pass "no COPR repos left"
 

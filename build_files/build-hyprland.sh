@@ -102,6 +102,13 @@ install -Dm755 "$SRC/genie/genie.so" /staging/usr/lib64/hyprland/plugins/genie.s
 gcc -O2 -shared -fPIC -o /tmp/qt-max-refresh.so /ctx/plugins/qt-max-refresh/qt-max-refresh.c -ldl
 install -Dm755 /tmp/qt-max-refresh.so /staging/usr/lib64/obsidian-bloom/qt-max-refresh.so
 
+# Qt style for KDE apps in our session: live colours, glass Dolphin (see plugins/glass-style). A Qt plugin built on
+# a newer Qt than the final image is refused by it; apps then simply use Breeze (the smoke test reports it).
+dnf5 install -y --setopt=install_weak_deps=False kf6-kcolorscheme-devel kf6-kconfig-devel
+cp -r /ctx/plugins/glass-style "$SRC/glass-style"
+make -C "$SRC/glass-style" CXX=g++
+install -Dm755 "$SRC/glass-style/glass-style.so" /staging/usr/lib64/qt6/plugins/styles/obsidian-glass.so
+
 # Record what was built
 mkdir -p /staging/usr/share/obsidian-bloom
 cp /ctx/versions.env /staging/usr/share/obsidian-bloom/versions.env
