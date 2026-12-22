@@ -30,6 +30,7 @@ input key super+up
 want "Super+Up again restores" "$SIZE" "$W0"
 input key super+left; shot 03-snapped-left
 want "Super+Left snaps to half" "s=\$($SIZE); [ \$s -gt 560 ] && [ \$s -lt 660 ] && echo half" half
+want "its title bar stays below the top bar" 'hyprctl -j monitors | jq ".[0].reserved[1]" >/tmp/r; y=$(hyprctl activewindow -j | jq ".at[1]"); [ $((y - 30)) -ge $(cat /tmp/r) ] && echo clear' clear
 input key super+down; input key super+down; shot 04-minimized
 want "Super+Down restores, then minimizes" "$ACTIVE" null
 input key alt+tab
