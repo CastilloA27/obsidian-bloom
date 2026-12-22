@@ -280,11 +280,11 @@ local function snap_half(side)
     if not w or not m then return end
     local s = (m.scale and m.scale > 0) and m.scale or 1
     local r = m.reserved or { top = 0, right = 0, bottom = 0, left = 0 }
-    local FRAME, GAP = 16, 12
+    local FRAME, GAP, BAR = 16, 12, 30  -- BAR: hyprbars' title bar, drawn above the window's own box
     local ax = m.x + r.left + FRAME
-    local ay = m.y + r.top + FRAME
+    local ay = m.y + r.top + FRAME + BAR
     local aw = m.width / s - r.left - r.right - 2 * FRAME
-    local ah = m.height / s - r.top - r.bottom - 2 * FRAME
+    local ah = m.height / s - r.top - r.bottom - 2 * FRAME - BAR
     local half = math.floor((aw - GAP) / 2)
     local x = side == "left" and ax or ax + half + GAP
     local target = "address:" .. w.address

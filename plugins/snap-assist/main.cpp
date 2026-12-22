@@ -31,6 +31,7 @@ namespace {
     constexpr double FADE_MS     = 120.0;
     constexpr double DWELL_MS    = 350.0; // edges shared with another monitor need a short hold, so crossing monitors doesn't snap
     constexpr int    ROUNDING    = 16;
+    constexpr int    TITLE_BAR   = 30; // hyprbars bar_height: drawn above the window's own box, so a zone must leave room for it (maximize.lua does the same)
     const CHyprColor ZONE_COLOR{160.0 / 255.0, 32.0 / 255.0, 240.0 / 255.0, 0.28}; // accent #A020F0
 
     struct SState {
@@ -163,8 +164,8 @@ namespace {
                 return;
             }
             evalLua(std::format("if OB and OB.unmark_maximized then OB.unmark_maximized({}) end", sel));
-            evalLua(std::format("hl.dispatch(hl.dsp.window.resize({{ x = {}, y = {}, window = {} }}))", (int)box.w, (int)box.h, sel));
-            evalLua(std::format("hl.dispatch(hl.dsp.window.move({{ x = {}, y = {}, window = {} }}))", (int)box.x, (int)box.y, sel));
+            evalLua(std::format("hl.dispatch(hl.dsp.window.resize({{ x = {}, y = {}, window = {} }}))", (int)box.w, (int)box.h - TITLE_BAR, sel));
+            evalLua(std::format("hl.dispatch(hl.dsp.window.move({{ x = {}, y = {}, window = {} }}))", (int)box.x, (int)box.y + TITLE_BAR, sel));
         });
     }
 
