@@ -1,0 +1,63 @@
+# Checks for vm-test.sh (sourced; uses its vm/user/ok/bad helpers). Input goes through a virtual
+# keyboard and mouse, so keybinds and focus are tested the way a person uses them.
+as root@127.0.0.1 'cat >/run/vm-input.py' <"${HERE:-$(dirname "$0")}/vm-input.py"
+vm 'systemd-run -q --unit=ob-vm-input python3 /run/vm-input.py'; sleep 6
+input() { vm "echo '$*' >/run/ob-input"; sleep "${W:-2.5}"; }
+q() { user <<<"$1" 2>/dev/null; }
+shot() { q 'rm -f /tmp/shot.png; grim /tmp/shot.png'; as tester@127.0.0.1 cat /tmp/shot.png </dev/null >"$OUT/shots/$1.png"; }
+# want NAME SCRIPT EXPECTED: poll up to 15 s until the script prints EXPECTED
+want() {
+  local got; for _ in 1 2 3 4 5; do got=$(q "$2"); [ "$got" = "$3" ] && { ok "$1"; return; }; sleep 3; done
+  bad "$1 (wanted '$3', got '${got:0:160}')"
+}
+layer() { echo "hyprctl layers | grep -qE 'namespace: ($1)' && echo yes || echo no"; }
+ACTIVE='hyprctl activewindow -j | jq -r .class'
+shot 01-login
+want "Hyprland config has no errors" 'hyprctl configerrors | tr -d "[:space:]"' ""
+want "3 plugins loaded" 'hyprctl plugin list | grep -c "^Plugin"' 3
+want "bar, dock and bulge are up" 'for n in quickshell dms:dock ob:bulge; do hyprctl layers | grep -q "namespace: $n" && printf y; done' yyy
+
+q 'for a in $(hyprctl clients -j | jq -r ".[].address"); do hyprctl dispatch "hl.dsp.window.close({window=\"address:$a\"})"; done' >/dev/null; sleep 3
+W=6 input key super+return
+want "Super+Return opens a focused terminal" "$ACTIVE" kitty
+input type touch /tmp/typed-ok; input key return
+want "typing reaches the window" 'ls /tmp/typed-ok' /tmp/typed-ok
+SIZE='hyprctl activewindow -j | jq -r ".size[0]"'
+W0=$(q "$SIZE")
+input key super+up;   shot 02-maximized
+want "Super+Up maximizes" "[ \$($SIZE) -gt 1200 ] && echo big" big
+input key super+up
+want "Super+Up again restores" "$SIZE" "$W0"
+input key super+left; shot 03-snapped-left
+want "Super+Left snaps to half" "s=\$($SIZE); [ \$s -gt 560 ] && [ \$s -lt 660 ] && echo half" half
+input key super+down; input key super+down; shot 04-minimized
+want "Super+Down restores, then minimizes" "$ACTIVE" null
+input key alt+tab
+want "Alt+Tab brings it back" "$ACTIVE" kitty
+
+toggles() { # name, keys, layer pattern
+  W=4 input key "$2"; shot "$4"; want "$1 opens" "$(layer "$3")" yes
+  W=3 input key esc;              want "$1 closes" "$(layer "$3")" no
+}
+toggles "launcher (Super+Space)" super+space 'dms:(spotlight|launcher)[a-z:-]*' 05-launcher
+toggles "control center (Super+A)" super+a 'dms:control-center' 06-control-center
+toggles "clipboard (Super+V)" super+v 'dms:clipboard(-popout)?( |,|$)' 07-clipboard
+toggles "power menu (Super+X)" super+x 'dms:power-menu' 08-power-menu
+input type rm /tmp/typed-ok; input key return
+want "typing still works after the popups" 'ls /tmp/typed-ok 2>/dev/null; echo gone' gone
+
+W=8 input key super+shift+d; shot 09-day
+want "Super+Shift+D switches to day" 'cat ~/.local/state/obsidian-bloom/mode' day
+W=8 input key super+shift+d
+want "and back to night" 'cat ~/.local/state/obsidian-bloom/mode' night
+want "GTK theme file readable inside Flatpaks" 'f=~/.config/gtk-4.0/obsidian-bloom.css; [ -f $f ] && [ ! -L $f ] && echo real || echo link' real
+want "WirePlumber running" 'systemctl --user is-active wireplumber' active
+input key super+w
+want "Super+W closes the window" "$ACTIVE" null
+
+W=5 input key super+l; shot 10-locked
+want "Super+L locks" 'dms ipc call lock isLocked' true
+vm 'loginctl unlock-session $(loginctl list-sessions --no-legend | awk "/seat0/{print \$1}")'; sleep 3
+want "unlocks" 'dms ipc call lock isLocked' false
+c=$(vm 'coredumpctl list --no-pager --no-legend 2>/dev/null'); [ -z "$c" ] && ok "no core dumps" || bad "core dumps: $c"
+vm 'journalctl -b --no-pager -o short-precise' >"$OUT/journal.txt"
