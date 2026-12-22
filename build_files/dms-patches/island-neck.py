@@ -48,7 +48,12 @@ NECK = r'''
         readonly property real pillBottom: root.currentVisualY + root.currentVisualHeight
         readonly property real pillR: Math.min(root.currentVisualHeight / 2, pillW / 2)
         readonly property real cardW: Math.max(pillW, 380)
-        readonly property real cardH: Math.max(64, obNeckContent.implicitHeight + 24)
+        property real cardH: 64
+        Binding {   // held while closing: the text is already gone then, and the card would shrink a step
+            target: obNeck; property: "cardH"
+            value: Math.max(64, obNeckContent.implicitHeight + 24)
+            when: obNeck.shown; restoreMode: Binding.RestoreNone
+        }
         readonly property real gap: 26     // stem length while the card is shown (Gemini reference: a long liquid neck)
         // Outline traced around stem + card (one glowing liquid shape)
         readonly property color edge: root.notificationAccentColor.a > 0 ? root.notificationAccentColor : Theme.primary  // (a color never !== "transparent")
@@ -68,34 +73,66 @@ NECK = r'''
         onShownChanged: {
             obNeckIn.stop();
             obNeckOut.stop();
+            // carry on from the shape on screen, so a dismiss (or a new notification) mid-way never jumps
+            d0 = drop; s0 = stretch; h0 = growH; w0 = growW; q0 = progress;
+            entering = shown;
+            clock = 0;
             if (shown) obNeckIn.start(); else obNeckOut.start();
         }
-        // The pill morphs into its notification face first, then the drip: a drop sags out of the pill's
+        // In: the pill morphs into its notification face first, then the drip: a drop sags out of the pill's
         // underside on a stretching stem, its bulb spreads into the card; the stem stays as a thin neck.
-        // Dismiss runs it backwards (content fades first), the stem thins and pulls back up.
+        // Stem, card height and card width each run on their own spring (response s, damping fraction).
+        // Out: content fades, the card shrinks back to a drop, the stem thins and pulls it up.
+        readonly property var tune: {
+            const t = { "pause": 140, "drop": 170, "stemR": 0.30, "stemD": 0.62, "card": 180, "cardR": 0.36, "cardD": 0.66, "wide": 30, "wideR": 0.36, "wideD": 0.76, "out": 340 };
+            for (const kv of String(Quickshell.env("OB_NECK_TUNE") || "").split(",")) {   // test sessions only: "stemR=0.4,cardD=0.5"
+                const i = kv.indexOf("=");
+                if (i > 0) t[kv.slice(0, i)] = Number(kv.slice(i + 1));
+            }
+            return t;
+        }
+        readonly property real inMs: 1100   // long enough for every spring to settle
+        property bool entering: false
+        property real clock: 0              // ms since the current direction started
+        property real d0: 0
+        property real s0: 0
+        property real h0: 0
+        property real w0: 0
+        property real q0: 0
         SequentialAnimation {
             id: obNeckIn
-            PauseAnimation { duration: root.reducedMotion ? 0 : 140 * obNeck.slow }
-            NumberAnimation { target: obNeck; property: "progress"; to: 1; duration: root.reducedMotion ? 0 : 560 * obNeck.slow; easing.type: Easing.Linear }
+            PauseAnimation { duration: root.reducedMotion || obNeck.q0 > 0 ? 0 : obNeck.tune.pause * obNeck.slow }
+            ParallelAnimation {
+                NumberAnimation { target: obNeck; property: "progress"; from: obNeck.q0; to: 1; duration: root.reducedMotion ? 0 : (obNeck.tune.card + obNeck.tune.cardR * 900) * obNeck.slow; easing.type: Easing.Linear }
+                NumberAnimation { target: obNeck; property: "clock"; from: 0; to: obNeck.inMs; duration: root.reducedMotion ? 0 : obNeck.inMs * obNeck.slow; easing.type: Easing.Linear }
+            }
         }
-        NumberAnimation { id: obNeckOut; target: obNeck; property: "progress"; to: 0; duration: root.reducedMotion ? 0 : 340 * obNeck.slow; easing.type: Easing.InQuad }
+        NumberAnimation { id: obNeckOut; target: obNeck; property: "progress"; to: 0; duration: root.reducedMotion ? 0 : obNeck.tune.out * obNeck.slow; easing.type: Easing.InQuad }
 
+        // 0 -> 1 on a damped spring, ms after its start (response = seconds, damping = fraction of critical)
+        function spring(ms, response, damping) {
+            if (ms <= 0) return 0;
+            const t = ms / 1000, w = 2 * Math.PI / response, z = Math.min(damping, 0.999), wd = w * Math.sqrt(1 - z * z);
+            return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + z * w / wd * Math.sin(wd * t));
+        }
         function c01(x) { return Math.max(0, Math.min(1, x)); }
         function sm(x) { x = c01(x); return x * x * (3 - 2 * x); }
         function lerp(a, b, k) { return a + (b - a) * k; }
-        function outBack(x) { x = c01(x); const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
 
         // ---- geometry: each part on its own curve ----
         readonly property real p: Math.max(0, progress)
-        readonly property real drop: sm(p / 0.3)                    // the bulb forms
-        readonly property real stretch: outBack(p / 0.5)            // the stem stretches down (overshoots, springs back)
-        readonly property real m: obNeckOut.running ? sm((p - 0.32) / 0.68) : outBack((p - 0.32) / 0.68)   // bulb spreads into the card (springy in; no bulge on dismiss)
+        readonly property real back: q0 > 0 ? c01(p / q0) : 0        // out: 1 -> 0 from wherever it was
+        readonly property real drop: entering ? lerp(d0, 1, sm(clock / tune.drop)) : d0 * sm(back / 0.3)                              // the bulb forms
+        readonly property real stretch: entering ? lerp(s0, 1, spring(clock, tune.stemR, tune.stemD)) : s0 * sm(back / 0.5)           // the stem stretches down
+        readonly property real growH: entering ? lerp(h0, 1, spring(clock - tune.card, tune.cardR, tune.cardD)) : h0 * sm((back - 0.32) / 0.68)
+        readonly property real growW: entering ? lerp(w0, 1, spring(clock - tune.card - tune.wide, tune.wideR, tune.wideD)) : w0 * sm((back - 0.32) / 0.68)
+        readonly property real m: c01(growW)
         readonly property real d: 26 * drop                          // bulb diameter
         readonly property real sx: pillX + pillW / 2                 // stem centre
         readonly property real topY: pillBottom - mouth
         readonly property real len: gap * stretch                    // stem length (top of bulb/card below the pill)
-        readonly property real w: Math.max(0, lerp(d, cardW, m))
-        readonly property real h: Math.max(0, lerp(d, cardH, m))
+        readonly property real w: Math.max(0, lerp(d, cardW, growW))
+        readonly property real h: Math.max(0, lerp(d, cardH, growH))
         readonly property real cx: sx - w / 2
         readonly property real cy: pillBottom + len
         readonly property real rr: Math.max(0, Math.min(lerp(d / 2, 18, sm((p - 0.4) / 0.6)), h / 2, w / 2))

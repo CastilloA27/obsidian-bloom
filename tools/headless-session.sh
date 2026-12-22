@@ -13,6 +13,7 @@
 #   tools/headless-session.sh ipc <target> <function> [args]
 #   tools/headless-session.sh stop
 set -euo pipefail
+# (env -i also wipes the private bus address, so it is handed over explicitly; without it everything lands on the owner's live bus)
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 BASE="$HOME/.cache/ob-headless"
 T="$BASE/home"
@@ -32,7 +33,7 @@ start)
     if ! parent_up; then
         mkdir -p "$BASE/kwin-home"
         rm -f "$RT/ob-headless-0" "$RT/ob-headless-0.lock"   # stale from an earlier run (no KWin is using them)
-        setsid -f dbus-run-session -- env -i HOME="$BASE/kwin-home" USER="$USER" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$RT" DBUS_SYSTEM_BUS_ADDRESS=unix:path=/dev/null ${OB_KWIN_COMPOSE:+KWIN_COMPOSE=$OB_KWIN_COMPOSE} \
+        setsid -f dbus-run-session -- sh -c 'exec env -i DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" "$@"' _ HOME="$BASE/kwin-home" USER="$USER" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$RT" DBUS_SYSTEM_BUS_ADDRESS=unix:path=/dev/null ${OB_KWIN_COMPOSE:+KWIN_COMPOSE=$OB_KWIN_COMPOSE} \
             kwin_wayland --virtual --width 1920 --height 1080 --socket ob-headless-0 > "$BASE/parent.log" 2>&1 < /dev/null
         for _ in $(seq 20); do [ -S "$RT/ob-headless-0" ] && break; sleep 0.5; done
         echo ob-headless-0 > "$PSOCKF"
@@ -67,9 +68,9 @@ EOF
     ver=$(grep -oE '^[0-9]+\.[0-9]+' "$DMS/VERSION" 2>/dev/null || true); [ -n "$ver" ] && touch "$T/.config/dms/.changelog-$ver"
     rm -f "$SIGF"   # never fall back to a previous (dead or other) instance
     before=$(ls "$RT/hypr" 2>/dev/null | sort)
-    setsid -f dbus-run-session -- env -i HOME="$T" USER="$USER" LOGNAME="$USER" LANG="${LANG:-en_US.UTF-8}" \
+    setsid -f dbus-run-session -- sh -c 'exec env -i DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" "$@"' _ HOME="$T" USER="$USER" LOGNAME="$USER" LANG="${LANG:-en_US.UTF-8}" \
         PATH="/usr/local/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY="$(cat "$PSOCKF")" \
-        XDG_CURRENT_DESKTOP="Hyprland:Obsidian" XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland OB_SLOWMO="${OB_SLOWMO:-1}" AQ_NO_MODIFIERS=1 ${OB_WLDEBUG:+WAYLAND_DEBUG=client} \
+        XDG_CURRENT_DESKTOP="Hyprland:Obsidian" XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland OB_SLOWMO="${OB_SLOWMO:-1}" OB_NECK_TUNE="${OB_NECK_TUNE:-}" AQ_NO_MODIFIERS=1 ${OB_WLDEBUG:+WAYLAND_DEBUG=client} \
         Hyprland --config "$T/.config/hypr/hyprland.lua" > "$BASE/hyprland.log" 2>&1 < /dev/null
     for _ in $(seq 40); do
         new=$(comm -13 <(echo "$before") <(ls "$RT/hypr" 2>/dev/null | sort) | head -1)
