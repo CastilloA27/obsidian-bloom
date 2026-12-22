@@ -113,7 +113,7 @@ else
 fi
 # Widget style: ours is Breeze that reloads its colours while apps run (plugins/glass-style); plain Breeze without it.
 style=Breeze
-[[ -e /usr/lib64/qt6/plugins/styles/obsidian-glass.so ]] && style=ObsidianBreeze
+[[ -e /usr/lib64/qt6/plugins/styles/obsidian-glass.so ]] && style=ObsidianGlass   # ObsidianBreeze: the same without the glass Dolphin
 printf '# Written by apply-mode for the Obsidian Bloom session; do not edit\n[UiSettings]\nColorScheme=%s\n\n[Icons]\nTheme=%s\n\n[KDE]\nwidgetStyle=%s\n' \
     "$scheme" "$icons" "$style" > "$STATE/kde-session/kdeglobals.tmp" && mv "$STATE/kde-session/kdeglobals.tmp" "$STATE/kde-session/kdeglobals"
 echo "$mode" > "$STATE/mode"                             # (gtk-session below reads it)
