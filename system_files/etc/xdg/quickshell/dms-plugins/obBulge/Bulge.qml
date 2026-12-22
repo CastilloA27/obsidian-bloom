@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.Common
 import qs.Modules.Plugins
@@ -44,6 +45,25 @@ PluginComponent {
     Component.onCompleted: ConnectedModeState.obIconDelayMs = iconDelayMs
     readonly property int tIdle: 7000
 
+    // Genie minimize/restore from the Hyprland glue
+    property string gulpLine: ""
+    signal gulp(string kind, string monitor, real ms)
+    FileView {
+        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/obsidian-bloom/genie"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            const line = (text() || "").trim();
+            const f = line.split(" ");
+            // the first read only remembers what's there (an old line from before this start)
+            if (line !== root.gulpLine && root.gulpLine !== "" && f.length === 4)
+                root.gulp(f[0], f[1], Number(f[2]) || 400);
+            root.gulpLine = line || "-";
+        }
+        onLoadFailed: root.gulpLine = "-"
+    }
+
     Variants {
         model: Quickshell.screens.filter(s => root.hasPreferred ? root.preferred.includes(s.name) : s === Quickshell.screens[0])
 
@@ -71,6 +91,10 @@ PluginComponent {
                 const m = Object.assign({}, ConnectedModeState.obLiquidHost);
                 if (on) m[screenName] = true; else delete m[screenName];
                 ConnectedModeState.obLiquidHost = m;
+            }
+            Connections {
+                target: root
+                function onGulp(kind, monitor, ms) { if (monitor === win.screenName && !win.dockShown) win.startGulp(kind, ms); }
             }
             Component.onCompleted: claim(true)
             Component.onDestruction: claim(false)
@@ -117,8 +141,25 @@ PluginComponent {
             readonly property real hp: root.spring ? springAt(tt, root.spring[0], root.spring[1]) : outBack(p / 0.62)
             readonly property real wp: root.spring ? Math.min(1.08, springAt(tt - root.spring[2], root.spring[3], root.spring[4])) : outCubic((p - 0.22) / 0.78)
             readonly property real flat: smooth((p - 0.42) / 0.58)
-            readonly property real hNow: Math.max(4, lerp(15, dockH, hp))
-            readonly property real wNow: lerp(110, dockW, wp)
+            // Genie (glue.lua writes "<min|restore> <monitor> <ms> <n>"): q runs 0 -> 1 over the warp plus a settling
+            // tail. Minimize: reach up thin to meet the stream, swell as it swallows, wobble to rest.
+            // Restore: dip, shoot up a tall droplet stem the window grows out of, snap back, wobble.
+            property real q: 1
+            property bool gulpIn: true
+            readonly property real tail: 1.7          // whole reaction = tail x the warp's own duration
+            function startGulp(kind, ms) { gulpIn = kind === "min"; gulpAnim.duration = ms * tail; gulpAnim.restart(); }
+            NumberAnimation { id: gulpAnim; target: win; property: "q"; from: 0; to: 1 }
+            function bump(x, a, m, b) { return x <= a || x >= b ? 0 : (x < m ? smooth((x - a) / (m - a)) : 1 - smooth((x - m) / (b - m))); }
+            function wobble(x) { return x <= 0 ? 0 : Math.exp(-4.2 * x) * Math.sin(x * 2 * Math.PI * 1.6); }
+            readonly property real qt: q * tail       // 1 = the warp has just finished
+            readonly property real gulpH: q >= 1 ? 0 : gulpIn
+                ? 46 * bump(qt, 0.0, 0.42, 0.8) + 24 * bump(qt, 0.6, 0.95, 1.35) - 9 * wobble(qt - 1.15)
+                : -8 * bump(qt, 0.0, 0.05, 0.12) + 104 * bump(qt, 0.03, 0.2, 0.62) - 12 * wobble(qt - 0.55)
+            readonly property real gulpW: q >= 1 ? 0 : gulpIn
+                ? -34 * bump(qt, 0.0, 0.42, 0.75) + 74 * bump(qt, 0.6, 0.98, 1.45) + 16 * wobble(qt - 1.25)
+                : 26 * bump(qt, 0.0, 0.05, 0.14) - 46 * bump(qt, 0.05, 0.24, 0.62) + 20 * wobble(qt - 0.55)
+            readonly property real hNow: Math.max(4, lerp(15 + gulpH, dockH, hp))
+            readonly property real wNow: lerp(110 + gulpW, dockW, wp)
             readonly property real cornerFinal: Math.min(dockH * 0.42, 34)
             // fillets: soft and wide at rest (a smooth hump), still generous on the open dock
             readonly property real fx: lerp(44, 30, smooth(u * 1.4))

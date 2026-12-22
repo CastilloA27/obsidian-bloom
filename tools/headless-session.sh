@@ -42,8 +42,8 @@ start)
     cp "$REPO/system_files/usr/share/obsidian-bloom/dms/"{settings,plugin_settings}.json "$T/.config/dms/"
     cp "$REPO/system_files/usr/share/obsidian-bloom/dms/session.json" "$T/.local/state/dms/"
     sed -i 's/"DP-2"/"WAYLAND-1"/g' "$T/.config/dms/settings.json"   # the test screen stands in for the Acer
-    # nobody types in the test session: no idle lock / screen-off (DMS locked it mid-test)
-    python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d.update(acLockTimeout=0, acMonitorTimeout=0, acSuspendTimeout=0, batteryLockTimeout=0, batteryMonitorTimeout=0); json.dump(d, open(p, "w"), indent=2)' "$T/.config/dms/settings.json"
+    # nobody types in the test session, and the live session locking must not lock it too (logind): no idle lock / screen-off (DMS locked it mid-test)
+    python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d.update(acLockTimeout=0, acMonitorTimeout=0, acSuspendTimeout=0, batteryLockTimeout=0, batteryMonitorTimeout=0, loginctlLockIntegration=False, lockBeforeSuspend=False); json.dump(d, open(p, "w"), indent=2)' "$T/.config/dms/settings.json"
     # the repo's DMS plugins (bulge, desktop icons, …) as user plugins, so they win over the installed copies
     mkdir -p "$T/.config/dms/plugins"; cp -a "$REPO/system_files/etc/xdg/quickshell/dms-plugins/." "$T/.config/dms/plugins/"
     # repo's Hyprland config, with the session-start block cut down to "start DMS"
@@ -58,6 +58,8 @@ s = s[:a] + f'hl.on("hyprland.start", function()\n    hl.exec_cmd("dms run -c {d
 import glob, os
 repo_share = os.path.dirname(os.path.dirname(src))            # …/system_files/usr/share/obsidian-bloom
 s = s.replace('"/usr/share/obsidian-bloom/', '"' + repo_share + '/')
+if os.environ.get("OB_GENIE_SO"):   # a locally built genie plugin instead of the image's
+    s = s.replace("/usr/lib64/hyprland/plugins/genie.so", os.environ["OB_GENIE_SO"])
 s += '\nhl.config({ misc = { disable_watchdog_warning = true } })   -- the test runs Hyprland without start-hyprland\n'
 s += '\nhl.monitor({ output = "WAYLAND-1", mode = "1920x1080", position = "0x0", scale = 1 }) -- test screen = the Acer\n'
 open(dst, "w").write(s)
