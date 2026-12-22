@@ -314,7 +314,15 @@ local function switch_window(step)
         switcher.list, switcher.idx = wins, 0
     end
     local n = #switcher.list
-    if n < 2 then switcher.list = nil; return end
+    if n < 2 then
+        -- a lone window: nothing to switch to, but if it's minimized, Alt+Tab brings it back
+        local only = switcher.list[1]
+        switcher.list = nil
+        if only and only.workspace and only.workspace.name == MIN_WS then
+            hl.dispatch(hl.dsp.focus({ window = only }))
+        end
+        return
+    end
     switcher.idx = (switcher.idx + step) % n
     local w = switcher.list[switcher.idx + 1]
     hl.dispatch(hl.dsp.focus({ window = w }))  -- a minimized window comes back via window.active
