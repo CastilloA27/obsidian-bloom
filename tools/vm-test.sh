@@ -24,7 +24,7 @@ cat >"$OUT/layer/Containerfile" <<L
 FROM $IMG
 COPY key.pub /etc/ssh/ob-vm.keys
 RUN chmod 644 /etc/ssh/ob-vm.keys && printf 'AuthorizedKeysFile /etc/ssh/ob-vm.keys\\nPermitRootLogin prohibit-password\\n' >/etc/ssh/sshd_config.d/00-ob-vm.conf && systemctl enable sshd.service
-RUN useradd -M -u 1000 -d /var/home/tester -s /usr/bin/bash tester && \\
+RUN useradd -M -u 1000 -d /var/home/tester -s /usr/bin/bash tester && echo tester:bloom | chpasswd && \\
     mkdir -p /etc/plasmalogin.conf.d && \\
     printf '[Autologin]\nUser=tester\nSession=obsidian-bloom\n' >/etc/plasmalogin.conf.d/99-vm.conf && \\
     printf '[Unit]\nDefaultDependencies=no\nBefore=systemd-tmpfiles-setup.service\nAfter=local-fs.target\n[Service]\nType=oneshot\nExecStart=/usr/bin/mount -o remount,size=5G /run\nExecStart=/usr/bin/mkdir -p -m 700 /var/roothome\nExecStart=/usr/bin/mkdir -p /var/home /var/srv /var/mnt /var/opt\nExecStart=/usr/bin/cp -rT /etc/skel /var/home/tester\nExecStart=/usr/bin/chown -R 1000:1000 /var/home/tester\nExecStart=/usr/bin/chmod 700 /var/home/tester\nExecStart=/usr/bin/cp -a /usr/share/quickshell /run/ob-qs\nExecStart=/usr/bin/mount --bind /run/ob-qs /usr/share/quickshell\n[Install]\nWantedBy=sysinit.target\n' >/usr/lib/systemd/system/ob-vm-dirs.service && \\
