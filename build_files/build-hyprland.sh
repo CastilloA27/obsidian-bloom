@@ -69,6 +69,7 @@ cmake_build hyprland -DNO_TESTS=ON
 # Screen-sharing portal, built against the same hypr* libraries
 fetch hyprtoolkit "$HYPRTOOLKIT_TAG" hyprtoolkit && cmake_build hyprtoolkit -DBUILD_TESTING=OFF
 fetch xdg-desktop-portal-hyprland "$XDPH_TAG" xdph
+for p in /ctx/xdph-patches/*.patch; do git -C "$SRC/xdph" apply --verbose "$p"; done
 cmake_build xdph -DCMAKE_INSTALL_LIBEXECDIR=/usr/libexec
 
 # Hyprland's own dialogs (crash/permission/update prompts); Hyprland warns at startup without it

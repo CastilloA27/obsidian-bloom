@@ -1,0 +1,14 @@
+diff --git a/hyprland-share-picker/main.cpp b/hyprland-share-picker/main.cpp
+index 36c102c..97066df 100644
+--- a/hyprland-share-picker/main.cpp
++++ b/hyprland-share-picker/main.cpp
+@@ -38,5 +38,8 @@ int main(int argc, char** argv) {
+     }
+ 
+     picker.run();
+-    return 0;
++    // Obsidian Bloom: the choice is already printed and flushed; hyprtoolkit 0.6 corrupts the heap while
++    // tearing the window down (SIGABRT + core dump on every pick), so leave without the teardown.
++    std::cout.flush();
++    std::_Exit(0);
+ }

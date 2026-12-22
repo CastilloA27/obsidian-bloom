@@ -63,6 +63,6 @@ systemctl --user unset-environment QT_QPA_PLATFORMTHEME KITTY_CONFIG_DIRECTORY X
     HYPRCURSOR_SIZE HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP 2>/dev/null
 for g in gtk-3.0 gtk-4.0; do
     css="${XDG_CONFIG_HOME:-$HOME/.config}/$g/gtk.css"
-    [ -f "$css" ] && [ ! -L "$css" ] && sed -i "/^@import 'obsidian-bloom.css';\$/d" "$css"
+    [ -f "$css" ] && [ ! -L "$css" ] && sed -i "s/@import 'obsidian-bloom.css';//; /^\$/d" "$css"
 done
 exit $rc

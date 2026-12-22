@@ -8,6 +8,7 @@ StartLimitBurst=3
 [Service]
 Type=exec
 ExecStart=/usr/libexec/obsidian-bloom/replay run
+ExecStop=/usr/libexec/obsidian-bloom/replay end
 ExecStopPost=/usr/libexec/obsidian-bloom/replay after
 # Stopping with SIGINT discards the buffer cleanly
 KillSignal=SIGINT

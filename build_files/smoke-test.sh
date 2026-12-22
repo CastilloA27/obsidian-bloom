@@ -260,6 +260,20 @@ python3 -c "import json;d=json.load(open('/usr/share/obsidian-bloom/dms/settings
     && pass "control center + power menu seeded" || fail "control center / power menu seed"
 ls /usr/share/wayland-sessions/ | grep -qx 'hyprland.desktop' && fail "bare Hyprland session still listed" || pass "only Obsidian Bloom + Plasma sessions"
 
+# Instant replay keeps the screen: a screen capture is never the default camera; service stop reaches the recorder
+[ -s /usr/share/wireplumber/scripts/obsidian-bloom/screencast-not-default.lua ] \
+    && grep -q 'wants = \[ obsidian-bloom.screencast-not-default \]' /usr/share/wireplumber/wireplumber.conf.d/60-obsidian-bloom.conf \
+    && grep -q '^ExecStop=/usr/libexec/obsidian-bloom/replay end' /usr/lib/systemd/user/obsidian-bloom-replay.service \
+    && pass "replay keeps the screen (WirePlumber hook)" || fail "WirePlumber screencast hook / replay ExecStop missing"
+# GTK colours are a real file (sandboxed apps can't follow links into /usr) and switching mode replaces it
+AH=$(mktemp -d)
+for m in night day; do
+    HOME=$AH XDG_CONFIG_HOME=$AH/.config XDG_STATE_HOME=$AH/.local/state XDG_DATA_HOME=$AH/.local/share OB_DEFER_RELOAD=1 \
+        /usr/libexec/obsidian-bloom/apply-mode $m >/dev/null 2>&1
+done
+[ ! -L "$AH/.config/gtk-3.0/obsidian-bloom.css" ] && cmp -s "$AH/.config/gtk-3.0/obsidian-bloom.css" /usr/share/obsidian-bloom/themes/day/gtk.css \
+    && pass "GTK theme copied, follows day/night" || fail "GTK theme copy (apply-mode)"
+
 # 11. No COPR repos left enabled in the image
 ls /etc/yum.repos.d/ | grep -qi avengemedia && fail "COPR repo files left in image" || pass "no COPR repos left"
 
