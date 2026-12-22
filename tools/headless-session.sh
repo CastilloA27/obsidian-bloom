@@ -48,12 +48,13 @@ start)
     mkdir -p "$T/.config/dms/plugins"; cp -a "$REPO/system_files/etc/xdg/quickshell/dms-plugins/." "$T/.config/dms/plugins/"
     # repo's Hyprland config, with the session-start block cut down to "start DMS"
     python3 - "$REPO/system_files/usr/share/obsidian-bloom/hypr/hyprland.lua" "$T/.config/hypr/hyprland.lua" "$DMS" <<'EOF'
-import re, sys
+import os, re, sys
 src, dst, dms = sys.argv[1:]
+pre = "env LD_PRELOAD=" + os.environ["OB_PRELOAD"] + " " if os.environ.get("OB_PRELOAD") else ""   # shims to test
 s = open(src).read()
 a = s.index('hl.on("hyprland.start", function()')
 b = s.index("end)", a) + 4
-s = s[:a] + f'hl.on("hyprland.start", function()\n    hl.exec_cmd("dms run -c {dms}")\nend)' + s[b:]
+s = s[:a] + f'hl.on("hyprland.start", function()\n    hl.exec_cmd("{pre}dms run -c {dms}")\nend)' + s[b:]
 # load the REPO's Lua modules (glue, maximize, effects, …) and theme colours, not the installed image's
 import glob, os
 repo_share = os.path.dirname(os.path.dirname(src))            # …/system_files/usr/share/obsidian-bloom
