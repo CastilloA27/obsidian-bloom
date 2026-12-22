@@ -37,6 +37,13 @@ input key alt+tab
 want "Alt+Tab brings a lone minimized window back" "$ACTIVE" kitty
 [ "$(q "$ACTIVE")" = kitty ] || W=6 input key super+return  # keep the later checks meaningful
 
+# the same snap with the mouse: drag the title bar to the left screen edge
+G=$(q 'hyprctl activewindow -j | jq -r "[.at[0]+.size[0]/2, .at[1]-15] | map(floor|tostring) | join(\" \")"')
+SCR=$(q 'hyprctl monitors -j | jq -r ".[0] | \"\(.width) \(.height)\""')
+W=4 input drag $G 1 $((${SCR#* } / 2)) $SCR; shot 04b-drag-snapped
+want "dragging the title bar to the edge snaps to half" "s=\$($SIZE); [ \$s -gt 560 ] && [ \$s -lt 660 ] && echo half" half
+want "its title bar stays below the top bar too" 'y=$(hyprctl activewindow -j | jq ".at[1]"); [ $((y - 30)) -ge $(cat /tmp/r) ] && echo clear' clear
+
 toggles() { # name, keys, layer pattern
   W=4 input key "$2"; shot "$4"; want "$1 opens" "$(layer "$3")" yes
   W=3 input key esc;              want "$1 closes" "$(layer "$3")" no
@@ -48,7 +55,14 @@ toggles "power menu (Super+X)" super+x 'dms:dankisland:dismiss' 08-power-menu
 input type rm /tmp/typed-ok; input key return
 want "typing still works after the popups" '[ -e /tmp/typed-ok ] && echo there || echo gone' gone
 
+# an open KDE app follows day/night (average brightness of the lower right of Dolphin's file view)
+W=8 input key super+e
+want "Super+E opens Dolphin" "$ACTIVE" org.kde.dolphin
+LIGHT='g=$(hyprctl activewindow -j | jq -r "\"\(.at[0]+.size[0]-160),\(.at[1]+.size[1]-160) 100x100\""); grim -g "$g" -t ppm - | python3 -c "import sys; d=sys.stdin.buffer.read()[-30000:]; print(\"light\" if sum(d)/len(d) > 128 else \"dark\")"'
+input move $(q 'hyprctl activewindow -j | jq -r "[.at[0]+.size[0]-250, .at[1]+100] | map(floor|tostring) | join(\" \")"') $SCR; shot 08b-dolphin-hover
+want "Dolphin is dark at night" "$LIGHT" dark
 W=8 input key super+shift+d; shot 09-day
+want "the open Dolphin turns light with the day" "$LIGHT" light
 want "Super+Shift+D switches to day" 'cat ~/.local/state/obsidian-bloom/mode' day
 W=8 input key super+shift+d
 want "and back to night" 'cat ~/.local/state/obsidian-bloom/mode' night
