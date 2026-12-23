@@ -1,10 +1,12 @@
 #!/usr/bin/python3 -I
 """List installed Steam and Heroic games as JSON for the Games shelf.
 
-Output: [{"name", "source", "launch": [argv], "image": "file://..." or "", "profile": its section in games.conf}]
-Read-only: only reads Steam/Heroic metadata files in the user's home.
+Output: [{"name", "source", "launch": [argv], "image": "file://..." or "", "profile": its section in games.conf,
+          "anticheat": "ok" (runs on Linux) | "blocked" (needs Windows) | "" (none known), "anticheats": "BattlEye"}]
+Only reads Steam/Heroic metadata in the user's home. `list-games --refresh` first updates the anti-cheat list from
+areweanticheatyet.com's public data file if the copy is older than a week.
 """
-import glob, hashlib, json, os, re, sys
+import glob, hashlib, json, os, re, sys, time, urllib.request
 
 HOME = os.path.expanduser("~")
 STEAM_ROOTS = [f"{HOME}/.local/share/Steam", f"{HOME}/.steam/steam",
@@ -83,6 +85,55 @@ def heroic_games():
     return games
 
 
+AC_URL = "https://raw.githubusercontent.com/AreWeAntiCheatYet/AreWeAntiCheatYet/master/games.json"
+AC_CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or f"{HOME}/.cache", "obsidian-bloom", "anticheat.json")
+
+
+def refresh_anticheat():
+    try:
+        if time.time() - os.path.getmtime(AC_CACHE) < 7 * 86400:
+            return
+    except OSError:
+        pass
+    try:
+        with urllib.request.urlopen(AC_URL, timeout=8) as r:
+            data = r.read(20_000_000)
+        assert isinstance(json.loads(data), list)
+        os.makedirs(os.path.dirname(AC_CACHE), exist_ok=True)
+        with open(AC_CACHE + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(AC_CACHE + ".tmp", AC_CACHE)
+    except (OSError, ValueError, AssertionError):
+        pass  # offline: the old copy, or Heroic's own, does
+
+
+def plain(name):
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def add_anticheat(games):
+    known = []
+    for path in [AC_CACHE] + [f"{d}/areweanticheatyet.json" for d in HEROIC_DIRS]:
+        try:
+            known = json.load(open(path))
+            break
+        except (OSError, ValueError):
+            continue
+    by_steam, by_name = {}, {}
+    for g in known:
+        if g.get("anticheats"):
+            by_name[plain(g.get("name", ""))] = g
+            store = g.get("storeIds") or {}
+            if isinstance(store, dict) and store.get("steam"):
+                by_steam[str(store["steam"])] = g
+    for g in games:
+        hit = by_steam.get(g["profile"].removeprefix("steam_app_")) or by_name.get(plain(g["name"]))
+        status = hit.get("status") if hit else None
+        g["anticheat"] = "ok" if status in ("Supported", "Running") else "blocked" if status in ("Denied", "Broken") else ""
+        g["anticheats"] = ", ".join(hit["anticheats"]) if hit else ""
+    return games
+
+
 def study_mode_on():
     state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
     try:
@@ -96,5 +147,7 @@ if __name__ == "__main__":
     if study_mode_on():  # Study Mode hides the Games shelf
         json.dump([], sys.stdout)
         sys.exit(0)
-    out = sorted(steam_games() + heroic_games(), key=lambda g: g["name"].lower())
+    if "--refresh" in sys.argv[1:]:
+        refresh_anticheat()
+    out = sorted(add_anticheat(steam_games() + heroic_games()), key=lambda g: g["name"].lower())
     json.dump(out, sys.stdout)

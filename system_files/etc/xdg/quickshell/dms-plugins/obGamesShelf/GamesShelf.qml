@@ -67,7 +67,7 @@ QtObject {
 
     // Fresh scan in the background; writes the cache, then asks the launcher to refresh
     property Process scan: Process {
-        command: ["sh", "-c", "mkdir -p \"$(dirname \"$1\")\" && /usr/libexec/obsidian-bloom/list-games | tee \"$1.tmp\" && mv \"$1.tmp\" \"$1\"", "sh", root.cachePath]
+        command: ["sh", "-c", "mkdir -p \"$(dirname \"$1\")\" && /usr/libexec/obsidian-bloom/list-games --refresh | tee \"$1.tmp\" && mv \"$1.tmp\" \"$1\"", "sh", root.cachePath]
         stdout: StdioCollector {
             onStreamFinished: {
                 let fresh;
@@ -97,11 +97,14 @@ QtObject {
         return {
             name: g.name,
             icon: "material:sports_esports",
-            comment: g.source,
+            comment: g.source + (g.anticheat === "blocked" ? " · needs Windows (" + g.anticheats + ")" : ""),
             categories: ["Games"],
             imageUrl: g.image || "",
             action: "launch:" + JSON.stringify(g.launch),
-            profile: g.profile || ""
+            profile: g.profile || "",
+            // the tile's pill (dms-patches/tile-badge.py)
+            obBadge: g.anticheat === "blocked" ? "Windows only" : g.anticheat === "ok" ? "Anti-cheat OK" : "",
+            obBadgeGood: g.anticheat === "ok"
         };
     }
 
@@ -130,7 +133,13 @@ QtObject {
     function getContextMenuActions(item) {
         if (!item?.profile)
             return [];
-        return switches.map(o => {
+        const windows = item.obBadge && !item.obBadgeGood ? [{
+            icon: "restart_alt",
+            text: "Restart to Windows to play",   // asks first, then for the password; next boot only
+            closeLauncher: true,
+            action: () => Quickshell.execDetached(["/usr/bin/obsidian-bloom-boot-windows"])
+        }] : [];
+        return windows.concat(switches.map(o => {
             const on = setting(item.profile, o.key, o.on) !== o.off;
             return {
                 icon: on ? "check" : o.icon,
@@ -138,6 +147,6 @@ QtObject {
                 closeLauncher: false,
                 action: () => Quickshell.execDetached(["/usr/libexec/obsidian-bloom/game-profile", "set", item.profile, o.key, on ? o.off : o.on])
             };
-        });
+        }));
     }
 }
