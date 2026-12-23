@@ -29,13 +29,16 @@ patch(HOST, [
     ("    readonly property rect fluidBody: ", '''    // ---- Obsidian Bloom launcher motion ----
     readonly property var obSpec: (Quickshell.env("OB_LAUNCHER") || "%s").split(",")
     readonly property string obKind: spotlight || frameOwnsConnectedChrome ? "now" : obSpec[0]
-    readonly property real obSlow: Math.max(1, Number(Quickshell.env("OB_SLOWMO")) || 1)
+    // Animation packs (hypr/motion.lua) set modalAnimationDuration: Snap 120, Bloom 250, Silk 420 ms. Snap and Silk don't bounce.
+    readonly property real obPace: Math.max(0.3, Math.min(3, SettingsData.modalAnimationDuration / 250))
+    readonly property bool obCalm: obPace < 0.7 || obPace > 1.4
+    readonly property real obSlow: Math.max(1, Number(Quickshell.env("OB_SLOWMO")) || 1) * obPace
     readonly property bool obOn: obKind !== "now"
     readonly property bool obPath: obOn && obKind !== "zoom"
     readonly property real obOmega: 2 * Math.PI / (Math.max(0.05, Number(obSpec[1]) || 0.3) * obSlow * (spotlightOpen ? 1 : 0.72))
-    readonly property real obDamp: spotlightOpen ? (Number(obSpec[2]) || 0.8) : 1
+    readonly property real obDamp: spotlightOpen && !obCalm ? (Number(obSpec[2]) || 0.8) : 1
     property real obReveal: 1   // 0..1 while the result rows arrive
-    readonly property real obStagger: (Number(obSpec[3]) || 0) * obSlow
+    readonly property real obStagger: obPace < 0.7 ? 0 : (Number(obSpec[3]) || 0) * obSlow
     SequentialAnimation {   // the rows start once the panel has mostly arrived
         id: obRevealAnim
         PropertyAction { target: root; property: "obReveal"; value: 0 }
