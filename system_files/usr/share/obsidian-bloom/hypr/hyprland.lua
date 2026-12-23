@@ -200,17 +200,17 @@ dofile("/usr/share/obsidian-bloom/themes/" .. m .. "/hypr-colors.lua")
 ------------------------------------------------------------------
 -- Motion: SPEC.md "Motion language" (targets, tuned in the prototype)
 ------------------------------------------------------------------
-hl.curve("bloomSpring", { type = "spring", mass = 1, stiffness = 260, damping = 22 })  -- slight overshoot
+hl.curve("bloomSpring", { type = "spring", mass = 1, stiffness = 200, damping = 24 })  -- soft, hardly any overshoot (owner's pick F)
 hl.curve("easeOut",     { type = "bezier", points = { {0.16, 1}, {0.3, 1} } })
 hl.curve("easeIn",      { type = "bezier", points = { {0.5, 0}, {0.75, 0} } })
 hl.curve("smooth",      { type = "bezier", points = { {0.4, 0}, {0.2, 1} } })
 
 -- speed is in 100 ms units: 2.5 = 250 ms
-hl.animation({ leaf = "windowsIn",   enabled = true, speed = 2.5, spring = "bloomSpring", style = "popin 92%" })
-hl.animation({ leaf = "windowsOut",  enabled = true, speed = 1.8, bezier = "easeIn",      style = "popin 95%" })
+hl.animation({ leaf = "windowsIn",   enabled = true, speed = 2.5, spring = "bloomSpring", style = "popin 60%" })
+hl.animation({ leaf = "windowsOut",  enabled = true, speed = 2.4, bezier = "easeIn",      style = "popin 70%" })
 hl.animation({ leaf = "windowsMove", enabled = true, speed = 3,   bezier = "easeOut" })
 hl.animation({ leaf = "fadeIn",      enabled = true, speed = 2.5, bezier = "easeOut" })
-hl.animation({ leaf = "fadeOut",     enabled = true, speed = 1.8, bezier = "easeIn" })
+hl.animation({ leaf = "fadeOut",     enabled = true, speed = 2.4, bezier = "easeIn" })
 hl.animation({ leaf = "fadeDim",     enabled = true, speed = 3,   bezier = "smooth" })
 hl.animation({ leaf = "border",      enabled = true, speed = 3,   bezier = "smooth" })
 hl.animation({ leaf = "borderangle", enabled = true, speed = 70,  bezier = "smooth", style = "loop" }) -- 7 s idle drift

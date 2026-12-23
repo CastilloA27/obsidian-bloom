@@ -1,4 +1,9 @@
 {
+  "motionEffect": 3,
+  "springBounce": 2,
+  "syncComponentAnimationSpeeds": false,
+  "popoutAnimationDuration": 420,
+  "modalAnimationDuration": 250,
   "blurEnabled": true,
   "popupTransparency": 0.72,
   "foregroundLayerTransparency": 0.85,

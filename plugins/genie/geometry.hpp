@@ -17,15 +17,15 @@ namespace GenieGeometry {
 
     // Everything the motion picker can change (hl.plugin.genie.tune); defaults = what ships.
     struct STune {
-        double minimizeMs  = 420.0;
-        double restoreMs   = 560.0;
-        double tipWidth    = 56.0; // px, how wide the stream is where it enters the bulge
-        double squeezeEnd  = 0.42; // sides are fully bent in at this point of the warp
-        double slideStart  = 0.16; // the window starts to pour at this point
-        double pinch       = 1.6;  // >1: the stream gets thin early and stays thin (liquid), 1: plain funnel
+        double minimizeMs  = 520.0;
+        double restoreMs   = 640.0;
+        double tipWidth    = 44.0; // px, how wide the stream is where it enters the bulge
+        double squeezeEnd  = 0.36; // sides are fully bent in at this point of the warp
+        double slideStart  = 0.22; // the window starts to pour at this point
+        double pinch       = 2.4;  // >1: the stream gets thin early and stays thin (liquid), 1: plain funnel
         double damping     = 0.72; // restore: <1 lands with a soft overshoot, 1 lands dead
-        double sag         = 26.0; // px the bottom edge swings past its place on that overshoot
-        double drip        = 54.0; // px the middle of the bottom edge sags down first, reaching for the bulge
+        double sag         = 34.0; // px the bottom edge swings past its place on that overshoot
+        double drip        = 95.0; // px the middle of the bottom edge sags down first, reaching for the bulge
         double tail        = 1.0;  // 0..1: how much the last bit closes into a drop instead of a flat end
         double slow        = 1.0;  // recording only: plays everything n times slower
     };

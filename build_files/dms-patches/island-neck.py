@@ -84,7 +84,7 @@ NECK = r'''
         // Stem, card height and card width each run on their own spring (response s, damping fraction).
         // Out: content fades, the card shrinks back to a drop, the stem thins and pulls it up.
         readonly property var tune: {
-            const t = { "pause": 140, "drop": 170, "stemR": 0.30, "stemD": 0.62, "card": 180, "cardR": 0.36, "cardD": 0.66, "wide": 30, "wideR": 0.36, "wideD": 0.76, "out": 340 };
+            const t = { "pause": 140, "drop": 230, "stemR": 0.42, "stemD": 0.50, "card": 260, "cardR": 0.42, "cardD": 0.60, "wide": 70, "wideR": 0.42, "wideD": 0.72, "out": 460 };
             for (const kv of String(Quickshell.env("OB_NECK_TUNE") || "").split(",")) {   // test sessions only: "stemR=0.4,cardD=0.5"
                 const i = kv.indexOf("=");
                 if (i > 0) t[kv.slice(0, i)] = Number(kv.slice(i + 1));

@@ -16,7 +16,7 @@ DMS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".con
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "obsidian-bloom")
 DEFAULTS = "/usr/share/obsidian-bloom/dms"
 DMS_STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "dms")
-VERSION = 10  # bump when adding a step below
+VERSION = 11  # bump when adding a step below
 
 
 def load(path):
@@ -146,7 +146,16 @@ def step10(settings, plugins, default_settings, default_plugins):
             settings.setdefault(k, default_settings[k])
 
 
-STEPS = {2: step2, 3: step3, 4: step4, 5: step5, 6: step6, 7: step7, 8: step8, 9: step9, 10: step10}
+
+def step11(settings, plugins, default_settings, default_plugins):
+    # 2026-12-22: the owner's motion pick for popups (control center E: fluid, bouncier). Only settings the user
+    # never touched. Speeds are split so dialogs and the launcher keep their old pace.
+    for k in ("motionEffect", "springBounce", "syncComponentAnimationSpeeds", "popoutAnimationDuration", "modalAnimationDuration"):
+        if k in default_settings:
+            settings.setdefault(k, default_settings[k])
+
+
+STEPS = {2: step2, 3: step3, 4: step4, 5: step5, 6: step6, 7: step7, 8: step8, 9: step9, 10: step10, 11: step11}
 
 
 def main():
