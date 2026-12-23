@@ -19,6 +19,7 @@
 #include <hyprland/src/debug/log/Logger.hpp>
 
 #include "geometry.hpp"
+#include "keyboard.hpp"
 
 #include <format>
 #include <optional>
@@ -45,7 +46,8 @@ namespace {
         CBox                      pendingBox;
         PHLMONITORREF             pendingMonitor;
         std::chrono::steady_clock::time_point pendingSince;
-        CHyprSignalListener       dragMotion, renderStage, dragEnded;
+        CHyprSignalListener       dragMotion, renderStage, dragEnded, mouseButton, keyboardFocus;
+        UP<SEventLoopDoLaterLock> laterClick, laterFocus; // dropped with the plugin, so nothing runs after an unload
     };
     SState g;
 
@@ -207,6 +209,15 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g.dragMotion  = g_layoutManager->dragController()->m_events.motion.listen([] { onDragMotion(); });
     g.renderStage = Event::bus()->m_events.render.stage.listen([](const Event::SRenderStageEvent& e) { onRenderStage(e); });
     g.dragEnded   = g_layoutManager->dragController()->m_events.ended.listen([] { onDragEnded(); });
+    // both checks wait until Hyprland has finished handling the event itself
+    g.mouseButton   = Event::bus()->m_events.input.mouse.button.listen([](const IPointer::SButtonEvent& e, Event::SCallbackInfo&) {
+        if (e.state == WL_POINTER_BUTTON_STATE_PRESSED)
+            g.laterClick = g_pEventLoopManager->doLaterLock([] { KeyboardKeeper::afterClick(); });
+    });
+    g.keyboardFocus = g_pSeatManager->m_events.keyboardFocusChange.listen([] {
+        if (!g_pSeatManager->m_state.keyboardFocus)
+            g.laterFocus = g_pEventLoopManager->doLaterLock([] { KeyboardKeeper::afterFocusChange(); });
+    });
     return {"snap-assist", "Edge/corner/top snapping with a live preview zone (Obsidian Bloom)", "Obsidian Bloom", "0.1"};
 }
 

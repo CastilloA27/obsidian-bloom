@@ -73,6 +73,23 @@ want "WirePlumber running" 'systemctl --user is-active wireplumber' active
 N=$(q 'hyprctl clients -j | jq length'); input key super+w
 want "Super+W closes the window" "hyprctl clients -j | jq length" "$((N - 1))"
 
+# Two monitors: with a window on the second screen, a popup opened and closed while the pointer rests on the main
+# screen's dock must leave the keyboard with that window (it used to look active and ignore every key)
+q 'hyprctl output create headless OB-2' >/dev/null; sleep 6
+want "a second monitor comes up with its own dock" 'hyprctl layers -j | jq "[.[\"OB-2\"].levels[][]|select(.namespace==\"dms:dock\")]|length"' 1
+q "hyprctl dispatch 'hl.dsp.focus({ monitor = \"OB-2\" })'" >/dev/null; W=6 input key super+return
+want "a terminal opens on the second monitor" 'M=$(hyprctl monitors -j | jq ".[]|select(.name==\"OB-2\").id"); hyprctl activewindow -j | jq -r "\"\(.class) \(.monitor==$M)\""' "kitty true"
+# "x y W H" for the virtual pointer, which spans all monitors: $1/$2 are jq expressions in global coordinates
+at() { q "hyprctl monitors -j | jq -r --argjson w \"\$(hyprctl activewindow -j)\" 'map(.width/=.scale|.height/=.scale)|(map(.x)|min) as \$l | (map(.y)|min) as \$t | (.[]|select(.name!=\"OB-2\")) as \$m | [$1-\$l, $2-\$t, (map(.x+.width)|max)-\$l, (map(.y+.height)|max)-\$t] | map(floor|tostring) | join(\" \")'"; }
+MID=$(at '$w.at[0]+$w.size[0]/2' '$w.at[1]+$w.size[1]/2'); DOCK=$(at '$m.x+500' '$m.y+$m.height-10')
+input click $MID; input move $DOCK; W=3 input key super+space; shot 09b-two-monitors; W=3 input key esc
+input type touch /tmp/kept; input key return
+want "keyboard returns when a popup on the other monitor closes" 'ls /tmp/kept' /tmp/kept
+input click $MID; input type touch /tmp/clicked; input key return
+want "clicking the active window gives it the keyboard" 'ls /tmp/clicked' /tmp/clicked
+input click $MID; input key super+w
+q 'hyprctl output remove OB-2' >/dev/null; sleep 4
+
 W=5 input key super+l; shot 10-locked
 want "Super+L locks" 'dms ipc call lock isLocked' true
 input type bloom; W=5 input key return
