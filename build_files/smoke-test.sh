@@ -189,7 +189,7 @@ grep -q "obAccentGlideMs" /usr/share/quickshell/dms/Common/Theme.qml \
     && grep -q "_obLast" /usr/share/quickshell/dms/DCommon/Widgets/DColorAnimation.qml \
     && pass "accent changes glide on one clock" || fail "accent-glide patch missing"
 SF=$(mktemp -d); XDG_DATA_HOME=$SF XDG_STATE_HOME=$SF/s /usr/libexec/obsidian-bloom/song-folders 1FBEAA Papirus-Dark >/dev/null 2>&1
-[ "$(find "$SF/icons/ObsidianBloomFolders" -name folder.svg 2>/dev/null | wc -l)" -gt 5 ] && grep -qi 1fbeaa "$SF/icons/ObsidianBloomFolders/48x48/places/folder.svg" \
+[ "$(find "$SF/icons/ObsidianBloomFolders" -name folder.svg 2>/dev/null | wc -l)" -gt 5 ] && grep -qi 1fbeaa "$SF/icons/ObsidianBloomFolders/22x22/places/folder.svg" \
     && pass "song-folders builds the folder theme" || fail "song-folders produced no folders"
 rm -rf "$SF"
 grep -q "ob_wallpaper_tint.frag.qsb" /usr/share/quickshell/dms/Modules/WallpaperBackground.qml \

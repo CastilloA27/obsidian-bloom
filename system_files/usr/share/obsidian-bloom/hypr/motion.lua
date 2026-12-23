@@ -119,4 +119,6 @@ hl.animation({ leaf = "borderangle", enabled = true, speed = 70, bezier = "smoot
 hl.animation({ leaf = "workspaces", enabled = false })  -- single desktop
 apply()
 publish()
-hl.timer(apply, { timeout = 500, type = "oneshot" })   -- the genie plugin is only there once the config has loaded
+-- At login the genie plugin is only there once the config has loaded (on a reload it already is). Not a bare timer:
+-- `Hyprland --verify-config` has no event loop and crashes on one.
+hl.on("hyprland.start", function() hl.timer(apply, { timeout = 500, type = "oneshot" }) end)

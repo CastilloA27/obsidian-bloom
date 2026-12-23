@@ -11,7 +11,7 @@ Usage: launcher-motion.py <dms-root>
 import sys
 
 root = sys.argv[1].rstrip("/")
-DEFAULT = "now,0,0,0"
+DEFAULT = "zoom,0.34,0.58,260"
 
 
 def patch(path, edits):
