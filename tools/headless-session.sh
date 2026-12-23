@@ -42,6 +42,7 @@ start)
     rm -rf "$T"; mkdir -p "$T/.config/dms" "$T/.local/state/dms" "$T/.config/hypr" "$T/Desktop" "$BASE"
     cp "$REPO/system_files/usr/share/obsidian-bloom/dms/"{settings,plugin_settings}.json "$T/.config/dms/"
     cp "$REPO/system_files/usr/share/obsidian-bloom/dms/session.json" "$T/.local/state/dms/"
+    [ -z "${OB_DOCK_PINS:-}" ] || jq --arg p "$OB_DOCK_PINS" '.dockPins.dock = ($p|split(" "))' "$REPO/system_files/usr/share/obsidian-bloom/dms/session.json" > "$T/.local/state/dms/session.json"   # e.g. "kitty steam"
     sed -i 's/"DP-2"/"WAYLAND-1"/g' "$T/.config/dms/settings.json"   # the test screen stands in for the Acer
     # nobody types in the test session, and the live session locking must not lock it too (logind): no idle lock / screen-off (DMS locked it mid-test)
     python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d.update(acLockTimeout=0, acMonitorTimeout=0, acSuspendTimeout=0, batteryLockTimeout=0, batteryMonitorTimeout=0, loginctlLockIntegration=False, lockBeforeSuspend=False); json.dump(d, open(p, "w"), indent=2)' "$T/.config/dms/settings.json"
@@ -73,7 +74,7 @@ EOF
     before=$(ls "$RT/hypr" 2>/dev/null | sort)
     setsid -f dbus-run-session -- sh -c 'exec env -i DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" "$@"' _ HOME="$T" USER="$USER" LOGNAME="$USER" LANG="${LANG:-en_US.UTF-8}" \
         PATH="/usr/local/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY="$(cat "$PSOCKF")" \
-        XDG_CURRENT_DESKTOP="Hyprland:Obsidian" XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland OB_SLOWMO="${OB_SLOWMO:-1}" OB_NECK_TUNE="${OB_NECK_TUNE:-}" OB_SWAP_TUNE="${OB_SWAP_TUNE:-}" OB_LAUNCHER="${OB_LAUNCHER:-}" AQ_NO_MODIFIERS=1 ${OB_WLDEBUG:+WAYLAND_DEBUG=client} \
+        XDG_CURRENT_DESKTOP="Hyprland:Obsidian" XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland OB_SLOWMO="${OB_SLOWMO:-1}" OB_NECK_TUNE="${OB_NECK_TUNE:-}" OB_SWAP_TUNE="${OB_SWAP_TUNE:-}" OB_LAUNCHER="${OB_LAUNCHER:-}" OB_DOCK_CLOSE="${OB_DOCK_CLOSE:-}" AQ_NO_MODIFIERS=1 ${OB_WLDEBUG:+WAYLAND_DEBUG=client} \
         Hyprland --config "$T/.config/hypr/hyprland.lua" > "$BASE/hyprland.log" 2>&1 < /dev/null
     for _ in $(seq 40); do
         new=$(comm -13 <(echo "$before") <(ls "$RT/hypr" 2>/dev/null | sort) | head -1)

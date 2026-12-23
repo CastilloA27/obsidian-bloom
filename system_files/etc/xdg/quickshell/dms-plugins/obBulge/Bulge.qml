@@ -9,7 +9,7 @@ import qs.Modules.Plugins
 // The liquid dock body (v3, reference: docs/reference/gemini/dock-reveal*). One continuous outline grows out of the
 // bottom edge: at rest a soft glowing bulge; when DMS reveals the dock the same outline swells into a tall dome, then
 // widens and flattens into the dock body, joined to the edge by concave fillets the whole time (never a neck, never
-// detached), with a slight overshoot. Hiding melts it back down along the same path. DMS draws only the icons on top
+// detached), with a slight overshoot. Hiding melts it back into the bulge (closing()). DMS draws only the icons on top
 // (dock-liquid.py), and only while this plugin claims the screen (ConnectedModeState.obLiquidHost).
 // Click-through, so the dock's own edge trigger still works. Main monitor (DP-2), else the first screen.
 PluginComponent {
@@ -40,7 +40,11 @@ PluginComponent {
     // a spring needs time to settle: ~4.6 / (damping * omega) seconds, longest of the two
     function settleMs(resp, damp) { return 4.6 / (Math.max(0.2, Math.min(1, damp)) * 2 * Math.PI / resp) * 1000; }
     readonly property int tIn: (spring ? Math.max(settleMs(spring[0], spring[1]), spring[2] + settleMs(spring[3], spring[4])) : 420) * slow
-    readonly property int tOut: (pack.dockOut || 280) * slow
+    // How it closes: "<kind>,<ms>" (closing() below). Default = the owner's pick (2026-12-23, D); "now" = the opening played backwards. OB_DOCK_CLOSE overrides it
+    // (motion-picker test sessions); an animation pack may bring its own time.
+    readonly property var close: (Quickshell.env("OB_DOCK_CLOSE") || root.pack.dockClose || "gather,400").split(",")
+    readonly property string closeKind: close[0]
+    readonly property int tOut: (Quickshell.env("OB_DOCK_CLOSE") ? Number(close[1]) || 280 : pack.dockOut || Number(close[1]) || 400) * slow
     // icons fade in once the width spring has spread the glass to 90% (published for the patched DockBody)
     readonly property int iconDelayMs: {
         if (!spring) return 230;
@@ -120,16 +124,20 @@ PluginComponent {
             readonly property real dockW: (geom ? geom.w : 420) + 20   // 10 px of glass beyond the outer icons
             readonly property real dockH: geom ? Math.min(geom.h, height - 30) : 76
 
-            // p runs linearly 0 -> 1 (reveal) or 1 -> 0 (hide); each dimension has its own curve (Gemini frames):
-            // height first, with a springy overshoot (tall narrow dome), width later (it spreads into the dock),
-            // corners flatten last. Hiding runs the same path backwards: the body narrows into a dome and sinks.
-            property real p: dockShown ? 1 : 0
-            Behavior on p {
-                NumberAnimation {
-                    duration: win.dockShown ? root.tIn : root.tOut
-                    easing.type: win.dockShown ? Easing.Linear : Easing.InQuad
-                }
+            // Each dimension runs on its own curve, 0 = the bulge at rest, 1 = the open dock. x is linear time through the
+            // current move; every move starts from wherever the outline is, so changing direction halfway never jumps.
+            property real x: 1
+            property bool opening: false
+            property var from: ({ h: 0, w: 0, f: 0, u: 0 })
+            onDockShownChanged: {
+                from = { h: hp, w: wp, f: flat, u: u };
+                opening = dockShown;
+                move.stop();
+                x = 0;
+                move.duration = dockShown ? root.tIn : root.tOut;
+                move.start();
             }
+            NumberAnimation { id: move; target: win; property: "x"; from: 0; to: 1 }
 
             function clamp01(x) { return Math.max(0, Math.min(1, x)); }
             function smooth(x) { x = clamp01(x); return x * x * (3 - 2 * x); }
@@ -138,7 +146,6 @@ PluginComponent {
             function outCubic(x) { x = clamp01(x); return 1 - Math.pow(1 - x, 3); }
 
             // ---- outline geometry (window coords; baseY = bottom edge) ----
-            readonly property real u: clamp01(p)
             readonly property real baseY: height - 3   // the edge line sits just above the screen edge, fully visible
             // damped spring step response at t ms (0 -> 1, overshoots when damp < 1)
             function springAt(t, resp, damp) {
@@ -147,10 +154,50 @@ PluginComponent {
                 const wd = w * Math.sqrt(1 - z * z);
                 return 1 - Math.exp(-z * w * s) * (Math.cos(wd * s) + (z * w / wd) * Math.sin(wd * s));
             }
-            readonly property real tt: p * root.tIn / root.slow   // ms into the reveal
-            readonly property real hp: root.spring ? springAt(tt, root.spring[0], root.spring[1]) : outBack(p / 0.62)
-            readonly property real wp: root.spring ? Math.min(1.08, springAt(tt - root.spring[2], root.spring[3], root.spring[4])) : outCubic((p - 0.22) / 0.78)
-            readonly property real flat: smooth((p - 0.42) / 0.58)
+            // reveal: height first with a springy overshoot (tall narrow dome), width later (it spreads into the dock),
+            // corners flatten last
+            function openingAt(x) {
+                const t = x * root.tIn / root.slow;
+                return {
+                    h: root.spring ? springAt(t, root.spring[0], root.spring[1]) : outBack(x / 0.62),
+                    w: root.spring ? Math.min(1.08, springAt(t - root.spring[2], root.spring[3], root.spring[4])) : outCubic((x - 0.22) / 0.78),
+                    f: smooth((x - 0.42) / 0.58), u: x
+                };
+            }
+            // hide: what is left of each dimension (1 -> 0; below 0 = dips under the resting bulge for a moment)
+            function closing(kind, x) {
+                const s = (a, b) => 1 - smooth((x - a) / (b - a));
+                switch (kind) {
+                case "melt":     // sinks and gathers together, no bounce
+                    return { h: s(0, 1), w: 1 - Math.pow(smooth(x), 1.25), f: s(0.1, 0.8), u: s(0, 1) };
+                case "puddle":   // drops flat first, then the puddle drains into the bulge
+                    return { h: s(0.06, 0.6) - 0.10 * bump(x, 0.45, 0.62, 1), w: 1 + 0.05 * bump(x, 0, 0.3, 0.6) - smooth((x - 0.3) / 0.7) , f: s(0.45, 1), u: s(0.1, 1) };
+                case "gather":   // pulls in to a dome, then the edge swallows it and ripples
+                    return { h: 1 + 0.16 * bump(x, 0, 0.32, 0.6) - smooth((x - 0.34) / 0.4) - 0.16 * bump(x, 0.62, 0.8, 1), w: s(0.06, 0.6) + 0.10 * bump(x, 0.6, 0.8, 1), f: s(0.05, 0.45), u: s(0.2, 0.9) };
+                case "dip": {    // a small lift, then it falls in and settles
+                    const y = clamp01((x - 0.16) / 0.5), fall = y * y * (2.2 - 1.2 * y);
+                    return { h: 1 + 0.09 * bump(x, 0, 0.14, 0.34) - fall - 0.18 * bump(x, 0.62, 0.76, 1), w: 1 - smooth((x - 0.16) / 0.56) + 0.08 * bump(x, 0.64, 0.8, 1), f: s(0.2, 0.62), u: s(0.16, 0.8) };
+                }
+                case "spring": { // the opening's own spring, let go
+                    const t = x * root.tOut / root.slow;
+                    return { h: 1 - springAt(t, 0.5, 0.55), w: 1 - springAt(t - 25, 0.5, 0.72), f: s(0, 0.45), u: s(0, 0.7) };
+                }
+                }
+                return openingAt(1 - x * x);
+            }
+            readonly property var now: {
+                const f = win.from;
+                if (opening) {
+                    const o = openingAt(x), mix = (a, k) => a + (1 - a) * k;
+                    return { h: mix(f.h, o.h), w: mix(f.w, o.w), f: mix(f.f, o.f), u: mix(f.u, o.u) };
+                }
+                const c = closing(root.closeKind, x), end = clamp01((1 - x) * 8);  // a spring's last remainder: to exactly 0
+                return { h: f.h * c.h * end, w: f.w * c.w * end, f: f.f * c.f, u: f.u * c.u };
+            }
+            readonly property real hp: now.h
+            readonly property real wp: now.w
+            readonly property real flat: clamp01(now.f)
+            readonly property real u: clamp01(now.u)
             // Genie (glue.lua writes "<min|restore> <monitor> <ms> <n>"): q runs 0 -> 1 over the warp plus a settling
             // tail. Minimize: reach up thin to meet the stream, swell as it swallows, wobble to rest.
             // Restore: dip, shoot up a tall droplet stem the window grows out of, snap back, wobble.
