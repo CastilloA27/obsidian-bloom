@@ -207,10 +207,10 @@ jobs:
             retry moved "${tag}"
           done
 
-      # Keep only the 2 newest images per channel (owner's rule). Prints the plan; add --delete once the plan looks right.
-      - name: Old images (dry run)
+      # Keep only the 2 newest images per channel (owner's rule, deletion approved 2026-12-22) and their signatures.
+      - name: Delete old images
         if: github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || github.ref == 'refs/heads/testing')
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 tools/prune-ghcr.py --keep 2
+        run: python3 tools/prune-ghcr.py --keep 2 --delete
