@@ -23,10 +23,20 @@ PluginComponent {
     property real radius: 0
     property int captured: 0
     property bool applied: false
+    // The chosen animation pack (hypr/motion.lua)
+    property var pack: ({})
+    FileView {
+        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/obsidian-bloom/motion-pack.json"
+        watchChanges: true
+        blockLoading: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: { try { root.pack = JSON.parse(text()); } catch (e) {} }
+    }
     // Shape of the reveal: "<ms> <soft edge px> <ring 0-1> <wave|horizon|fade>".
     // horizon: the new look rises from below for day and sinks from above for night, across all monitors.
     // OB_SWAP_TUNE / OB_SLOWMO are for test sessions only (comparing variants, recording frame by frame).
-    readonly property var tune: (Quickshell.env("OB_SWAP_TUNE") || "1300 260 0.6 horizon").split(" ")
+    readonly property var tune: (Quickshell.env("OB_SWAP_TUNE") || (root.pack.swap || 1300) + " 260 0.6 horizon").split(" ")
     readonly property real slow: Math.max(1, Number(Quickshell.env("OB_SLOWMO")) || 1)
     readonly property int duration: Number(tune[0]) * slow
     readonly property real ringStrength: Number(tune[2])

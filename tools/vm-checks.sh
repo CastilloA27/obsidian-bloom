@@ -90,6 +90,45 @@ want "clicking the active window gives it the keyboard" 'ls /tmp/clicked' /tmp/c
 input click $MID; input key super+w
 q 'hyprctl output remove OB-2' >/dev/null; sleep 4
 
+# A game (an X11 window with a Steam class, like Proton's): marked as a game so VRR and direct scanout can act on it,
+# full refresh rate and Game Mode while full screen, everything back afterwards
+as tester@127.0.0.1 'cat >/tmp/game.py' <"${HERE:-$(dirname "$0")}/vm-fake-game.py"
+RATE='hyprctl monitors -j | jq ".[0].refreshRate | round"'
+MAX=$(q "$RATE"); q 'M=$(hyprctl monitors -j | jq -r ".[0]|\"\(.width)x\(.height)\""); hyprctl eval "hl.monitor({output=\"\",mode=\"$M@60\",position=\"0x0\",scale=1})"' >/dev/null; sleep 3
+LOW=$(q "$RATE")
+q 'GDK_BACKEND=x11 DISPLAY=:0 setsid -f python3 /tmp/game.py steam_app_42 >/dev/null 2>&1' >/dev/null; sleep 5
+want "a full-screen game is marked as a game" 'hyprctl clients -j | jq -r ".[]|select(.class==\"steam_app_42\")|\"\(.fullscreen) \(.contentType)\""' "2 game"
+want "Game Mode turns on with it" 'cat ~/.local/state/obsidian-bloom/gamemode' on
+want "the monitor runs at full rate during the game" "$RATE" "$MAX"
+q 'pkill -f /tmp/game.py' >/dev/null
+want "Game Mode turns off after it" 'cat ~/.local/state/obsidian-bloom/gamemode' off
+want "the refresh rate goes back" "$RATE" "$LOW"
+q 'hyprctl reload' >/dev/null; sleep 4
+
+# Animation packs: a switch is remembered, survives a reload, and goes back
+q 'hyprctl eval "OB.set_motion(\"silk\")"; sleep 1; hyprctl reload' >/dev/null; sleep 3
+want "an animation pack sticks after a reload" 'cat ~/.local/state/obsidian-bloom/motion; jq -r .id ~/.local/state/obsidian-bloom/motion-pack.json' $'silk\nsilk'
+q 'hyprctl eval "OB.set_motion(\"bloom\")"' >/dev/null
+
+# Focus timer: brings Study Mode and Do Not Disturb, survives a config reload, puts both back at the end
+SM='cat ~/.local/state/obsidian-bloom/studymode; dms ipc call notifications getDoNotDisturb; jq -r .state ~/.local/state/obsidian-bloom/focus.json'
+q 'dms ipc call notifications disableDoNotDisturb; hyprctl eval "OB.focus_start(0.3)"' >/dev/null; sleep 3
+want "the focus timer turns Study Mode on" "$SM" $'on\ntrue\nrunning'
+q 'hyprctl reload' >/dev/null; sleep 3
+want "a reload keeps the countdown" "$SM" $'on\ntrue\nrunning'
+sleep 15
+want "the end turns Study Mode off again" "${SM%;*}" $'off\nfalse'
+sleep 8
+want "the timer goes back to idle" 'jq -r .state ~/.local/state/obsidian-bloom/focus.json' idle
+# The college tracker runs the timer by writing a request file; sprints of 5 min or more are logged for it to import
+RQ='D=~/.local/state/obsidian-bloom; printf "{\"id\":\"%s\",\"at\":%s,%s}"'
+q "$RQ vm1 \$(date +%s%3N) '\"cmd\":\"start\",\"minutes\":25,\"rest\":5' > \$D/focus-request.json" >/dev/null; sleep 2
+want "the tracker can start the timer" 'jq -c "[.state,.total,.rest]" ~/.local/state/obsidian-bloom/focus.json' '["running",1500,300]'
+q "hyprctl eval 'OB._t = os.time; os.time = function(x) return x and OB._t(x) or OB._t() + 720 end'" >/dev/null
+q "$RQ vm2 \$(date +%s%3N) '\"cmd\":\"stop\"' > \$D/focus-request.json" >/dev/null; sleep 2
+want "a sprint stopped after 12 min is logged once" 'jq -c "[.k,.m]" ~/.local/state/obsidian-bloom/focus-log.jsonl' '["sprint",12]'
+q "hyprctl eval 'os.time = OB._t'" >/dev/null
+
 # A click without moving the mouse, right after minimizing the window under it, belongs to the window now visible there
 as tester@127.0.0.1 'cat >/tmp/probe.py' <"${HERE:-$(dirname "$0")}/vm-click-probe.py"
 q 'for w in "back 900 560" "front 500 360"; do GDK_BACKEND=wayland setsid -f python3 /tmp/probe.py $w >/dev/null 2>&1; sleep 4; done' >/dev/null

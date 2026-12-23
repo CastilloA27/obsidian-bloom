@@ -1,0 +1,121 @@
+-- Obsidian Bloom: per-game profiles. When a game starts it moves to the gaming monitor; while it is full screen the
+-- monitor runs at its fastest rate, adaptive sync and Game Mode follow the game's own switches, and game downloads
+-- pause. Everything goes back when the last full-screen game is gone.
+-- Settings: ~/.config/obsidian-bloom/games.conf, written by the Games shelf's right-click menu (game-profile), read
+-- again every time a game opens:
+--   [default]              applies to every game
+--   monitor = main         main (the fastest one) | keep | an output name such as DP-2
+--   refresh = max          max | keep
+--   vrr = on               on | off
+--   game_mode = on         on | off
+--   pause_downloads = on   on | off
+--   [steam_app_1091500]    the same keys for one game (window class, or its name in lower case without spaces)
+
+local G = {}
+local CONF = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/obsidian-bloom/games.conf"
+local DEFAULT = { monitor = "main", refresh = "max", vrr = "on", game_mode = "on", pause_downloads = "on" }
+local DOWNLOADS = "/usr/libexec/obsidian-bloom/game-downloads "
+
+-- Steam/Proton (steam_app_*), gamescope, and Wine/Proton games from Heroic or a script (class *.exe)
+function G.is_game(w)
+    local c = string.lower(w.class or w.initial_class or "")
+    return (c:find("^steam_app_") or c:find("^gamescope") or c:find("%.exe$") or c:find("fortnite")) ~= nil
+end
+
+local function read_conf()
+    local sections, cur = {}, nil
+    local f = io.open(CONF)
+    if not f then return sections end
+    for line in f:lines() do
+        local s = line:match("^%s*%[(.-)%]%s*$")
+        local k, v = line:match("^%s*([%w_]+)%s*=%s*(%S+)%s*$")
+        if s then
+            cur = s:lower(); sections[cur] = sections[cur] or {}
+        elseif k and cur then
+            sections[cur][k] = v
+        end
+    end
+    f:close()
+    return sections
+end
+
+local function squeeze(s) return (s:lower():gsub("[^%w]", "")) end
+
+function G.profile(w)
+    local class = string.lower(w.class or w.initial_class or "")
+    local conf, p = read_conf(), {}
+    local own = conf[class]
+    if not own and not class:find("^steam_app_") then
+        -- Epic games are stored by name: "rocketleague" matches the window class rocketleague.exe. Longest name wins.
+        local best = 0
+        for name, s in pairs(conf) do
+            local n = squeeze(name)
+            if name ~= "default" and #n >= 3 and #n > best and squeeze(class):find(n, 1, true) then own, best = s, #n end
+        end
+    end
+    for k, v in pairs(DEFAULT) do p[k] = (own and own[k]) or (conf.default and conf.default[k]) or v end
+    return p
+end
+
+local function fastest(m)
+    local best = m.refresh_rate
+    for _, mode in ipairs(m.available_modes or {}) do
+        if mode.width == m.width and mode.height == m.height and mode.refresh_rate > best then best = mode.refresh_rate end
+    end
+    return best
+end
+
+local function gaming_monitor(want)
+    local best, rate
+    for _, m in ipairs(hl.get_monitors() or {}) do
+        if m.name == want then return m end
+        local r = fastest(m)
+        if not best or r > rate then best, rate = m, r end
+    end
+    return best -- "main", or an output that isn't connected any more
+end
+
+-- A game's first window: onto its monitor before it goes full screen, so it picks up that screen's size
+function G.opened(w)
+    local p = G.profile(w)
+    if p.monitor == "keep" then return end
+    local m = gaming_monitor(p.monitor)
+    if m and w.monitor and w.monitor.name ~= m.name then
+        hl.dispatch(hl.dsp.window.move({ monitor = m.name, window = "address:" .. w.address }))
+    end
+end
+
+local before -- what to put back: { vrr, monitor, rate, paused }
+
+local function set_rate(m, rate)
+    hl.monitor({ output = m.name, mode = string.format("%dx%d@%.3f", m.width, m.height, rate),
+        position = string.format("%dx%d", m.x, m.y), scale = m.scale })
+end
+
+function G.start(w)
+    if before then return end
+    local p = G.profile(w)
+    before = { vrr = hl.get_config("misc.vrr") }
+    if p.vrr == "off" then hl.config({ misc = { vrr = 0 } }) end
+    local m = w.monitor and hl.get_monitor(w.monitor.name)
+    if m and p.refresh == "max" and fastest(m) > m.refresh_rate + 1 then
+        before.monitor, before.rate = m.name, m.refresh_rate
+        set_rate(m, fastest(m))
+    end
+    if p.pause_downloads == "on" then before.paused = true; hl.exec_cmd(DOWNLOADS .. "pause") end
+end
+
+function G.stop()
+    if not before then return end
+    local b = before
+    before = nil
+    if b.vrr ~= nil then hl.config({ misc = { vrr = b.vrr } }) end
+    local m = b.monitor and hl.get_monitor(b.monitor)
+    if m then set_rate(m, b.rate) end
+    if b.paused then hl.exec_cmd(DOWNLOADS .. "resume") end
+end
+
+-- A crash or logout in the middle of a game must not leave downloads paused
+hl.on("hyprland.start", function() hl.exec_cmd(DOWNLOADS .. "resume") end)
+
+return G

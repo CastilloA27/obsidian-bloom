@@ -83,8 +83,17 @@ NECK = r'''
         // underside on a stretching stem, its bulb spreads into the card; the stem stays as a thin neck.
         // Stem, card height and card width each run on their own spring (response s, damping fraction).
         // Out: content fades, the card shrinks back to a drop, the stem thins and pulls it up.
+        property var pack: ({})
+        FileView {
+            path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/obsidian-bloom/motion-pack.json"
+            watchChanges: true
+            printErrors: false
+            onFileChanged: reload()
+            onLoaded: { try { obNeck.pack = JSON.parse(text()); } catch (e) {} }
+        }
         readonly property var tune: {
             const t = { "pause": 140, "drop": 230, "stemR": 0.42, "stemD": 0.50, "card": 260, "cardR": 0.42, "cardD": 0.60, "wide": 70, "wideR": 0.42, "wideD": 0.72, "out": 460 };
+            Object.assign(t, obNeck.pack.neck || {});   // the chosen animation pack (hypr/motion.lua)
             for (const kv of String(Quickshell.env("OB_NECK_TUNE") || "").split(",")) {   // test sessions only: "stemR=0.4,cardD=0.5"
                 const i = kv.indexOf("=");
                 if (i > 0) t[kv.slice(0, i)] = Number(kv.slice(i + 1));
@@ -316,7 +325,7 @@ ENV_NEW = (
 )
 
 patch("Modules/DIsland/DIslandSurface.qml", [
-    ("import QtQuick\n", "import QtQuick\nimport QtQuick.Shapes\nimport Quickshell\n"),
+    ("import QtQuick\n", "import QtQuick\nimport QtQuick.Shapes\nimport Quickshell\nimport Quickshell.Io\n"),
     ("".join(ENV_OLD), ENV_NEW),
     ("\n    function updateFittsPointerInside() {", NECK),
     # While the neck is out, the pill wears the same outline, so pill + neck + card read as one shape

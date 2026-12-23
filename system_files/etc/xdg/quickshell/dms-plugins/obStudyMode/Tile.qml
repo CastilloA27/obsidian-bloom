@@ -3,9 +3,10 @@ import Quickshell
 import Quickshell.Io
 import qs.Common
 import qs.Modules.Plugins
+import qs.Services
 
 // Control-center tile for Study Mode. The state lives in the Lua glue (~/.local/state/obsidian-bloom/studymode);
-// clicking asks Hyprland to switch it, the tile follows the state file.
+// clicking asks Hyprland to switch it, the tile follows the state file. Its detail panel is the focus timer.
 PluginComponent {
     id: root
 
@@ -25,11 +26,21 @@ PluginComponent {
 
     ccWidgetIcon: "school"
     ccWidgetPrimaryText: "Study Mode"
-    ccWidgetSecondaryText: root.on ? "On" : "Off"
+    ccWidgetSecondaryText: ObFocusTimer.running || ObFocusTimer.paused ? ObFocusTimer.label + (ObFocusTimer.paused ? " paused" : " left") : (root.on ? "On" : "Off")
     ccWidgetIsActive: root.on
 
     onCcWidgetToggled: {
         Quickshell.execDetached(["hyprctl", "eval", "OB.toggle_study_mode()"]);
         recheck.restart();
+    }
+
+    ccDetailHeight: 262
+    ccDetailContent: Component {
+        Rectangle {
+            implicitHeight: inner.implicitHeight + Theme.spacingM * 2
+            radius: Theme.cornerRadius
+            color: Theme.cardSurface
+            FocusPanel { id: inner; studyOn: root.on; anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.spacingM } }
+        }
     }
 }

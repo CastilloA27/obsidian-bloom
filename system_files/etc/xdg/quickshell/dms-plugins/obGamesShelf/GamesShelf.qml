@@ -33,11 +33,49 @@ QtObject {
         onFileChanged: reload()
     }
 
+    // Per-game switches (hypr/games.lua applies them the next time the game opens)
+    property FileView profiles: FileView {
+        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/obsidian-bloom/games.conf"
+        blockLoading: true
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+    }
+    readonly property var switches: [
+        { key: "monitor", on: "main", off: "keep", icon: "monitor", text: "Open on the gaming monitor" },
+        { key: "vrr", on: "on", off: "off", icon: "sync", text: "Adaptive sync (VRR)" },
+        { key: "game_mode", on: "on", off: "off", icon: "sports_esports", text: "Game Mode" },
+        { key: "pause_downloads", on: "on", off: "off", icon: "downloading", text: "Pause downloads" }
+    ]
+
+    function setting(profile, key, fallback) {
+        let section = "", own, general;
+        for (const line of (profiles.text() || "").split("\n")) {
+            const head = line.match(/^\s*\[(.+)\]\s*$/);
+            const pair = line.match(/^\s*(\w+)\s*=\s*(\S+)\s*$/);
+            if (head)
+                section = head[1].toLowerCase();
+            else if (pair && pair[1] === key && section === profile)
+                own = pair[2];
+            else if (pair && pair[1] === key && section === "default")
+                general = pair[2];
+        }
+        return own ?? general ?? fallback;
+    }
+
     signal itemsChanged
 
-    // Fresh scan in the background; writes the cache, then asks the launcher to refresh
+    // Fresh scan in the background; writes the cache, then asks the launcher to refresh. The first pass is quick; the
+    // second also downloads cover art that isn't stored yet.
+    property string pass: "--refresh"
     property Process scan: Process {
-        command: ["sh", "-c", "mkdir -p \"$(dirname \"$1\")\" && /usr/libexec/obsidian-bloom/list-games | tee \"$1.tmp\" && mv \"$1.tmp\" \"$1\"", "sh", root.cachePath]
+        command: ["sh", "-c", "mkdir -p \"$(dirname \"$1\")\" && /usr/libexec/obsidian-bloom/list-games $2 | tee \"$1.tmp\" && mv \"$1.tmp\" \"$1\"", "sh", root.cachePath, root.pass]
+        onExited: {
+            const again = root.pass === "--refresh";
+            root.pass = again ? "--covers" : "--refresh";
+            if (again)
+                Qt.callLater(() => root.scan.running = true);
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 let fresh;
@@ -67,10 +105,14 @@ QtObject {
         return {
             name: g.name,
             icon: "material:sports_esports",
-            comment: g.source,
+            comment: g.source + (g.anticheat === "blocked" ? " · needs Windows (" + g.anticheats + ")" : ""),
             categories: ["Games"],
             imageUrl: g.image || "",
-            action: "launch:" + JSON.stringify(g.launch)
+            action: "launch:" + JSON.stringify(g.launch),
+            profile: g.profile || "",
+            // the tile's pill (dms-patches/tile-badge.py)
+            obBadge: g.anticheat === "blocked" ? "Windows only" : g.anticheat === "ok" ? "Anti-cheat OK" : "",
+            obBadgeGood: g.anticheat === "ok"
         };
     }
 
@@ -95,7 +137,24 @@ QtObject {
         }
     }
 
+    // Right-click a game: its own switches (a tick means on)
     function getContextMenuActions(item) {
-        return [];
+        if (!item?.profile)
+            return [];
+        const windows = item.obBadge && !item.obBadgeGood ? [{
+            icon: "restart_alt",
+            text: "Restart to Windows to play",   // asks first, then for the password; next boot only
+            closeLauncher: true,
+            action: () => Quickshell.execDetached(["/usr/bin/obsidian-bloom-boot-windows"])
+        }] : [];
+        return windows.concat(switches.map(o => {
+            const on = setting(item.profile, o.key, o.on) !== o.off;
+            return {
+                icon: on ? "check" : o.icon,
+                text: o.text + (on ? ": on" : ": off"),
+                closeLauncher: false,
+                action: () => Quickshell.execDetached(["/usr/libexec/obsidian-bloom/game-profile", "set", item.profile, o.key, on ? o.off : o.on])
+            };
+        }));
     }
 }

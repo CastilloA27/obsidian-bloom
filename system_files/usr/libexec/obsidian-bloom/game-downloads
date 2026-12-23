@@ -1,0 +1,81 @@
+#!/usr/bin/python3 -I
+"""Pause or resume game downloads while a game is full screen (hypr/games.lua).
+
+  game-downloads pause    freeze running Heroic downloads (legendary, gogdl, nile) and `flatpak update/install`
+  game-downloads resume   let exactly those continue
+
+Steam isn't touched: it already pauses its own downloads while a game runs, unless told otherwise in its settings.
+A frozen download continues where it stopped; if the server gave up on the connection meanwhile, the downloader retries.
+"""
+import os, signal, sys
+
+STATE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "obsidian-bloom-paused-downloads")
+# program: the subcommands that download. Launching a game goes through the same programs and must never be frozen.
+WANTED = {
+    "legendary": {"install", "download", "update", "repair"},
+    "gogdl": {"download", "update", "repair"},
+    "nile": {"install", "update", "verify"},
+    "flatpak": {"install", "update"},
+}
+
+
+def is_download(argv):
+    """The program itself, or a script run by an interpreter (python3 /path/legendary ...); not text inside other arguments."""
+    for i, arg in enumerate(argv[:2]):
+        subcommands = WANTED.get(os.path.basename(arg))
+        if subcommands:
+            return next((a for a in argv[i + 1:] if a in subcommands or a == "launch"), "launch") != "launch"
+    return False
+
+
+def start_time(pid):
+    """Tells a process apart from a later one that got the same number."""
+    with open(f"/proc/{pid}/stat") as f:
+        return f.read().rsplit(")", 1)[1].split()[19]
+
+
+def downloads():
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if os.stat(f"/proc/{pid}").st_uid != os.getuid():
+                continue
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                argv = f.read().decode(errors="replace").rstrip("\0").split("\0")
+            if is_download(argv):
+                yield int(pid), start_time(pid)
+        except OSError:
+            continue
+
+
+def pause():
+    found = list(downloads())
+    with open(STATE, "a") as f:  # written first: a crash in between must not leave something frozen and forgotten
+        f.writelines(f"{p} {t}\n" for p, t in found)
+    for p, _ in found:
+        try:
+            os.kill(p, signal.SIGSTOP)
+        except OSError:
+            pass
+
+
+def resume():
+    try:
+        with open(STATE) as f:
+            saved = [line.split() for line in f]
+        os.unlink(STATE)
+    except OSError:
+        return
+    for p, t in saved:
+        try:
+            if start_time(p) == t:
+                os.kill(int(p), signal.SIGCONT)
+        except OSError:
+            pass
+
+
+if sys.argv[1:] == ["pause"]:
+    pause()
+elif sys.argv[1:] == ["resume"]:
+    resume()
+else:
+    sys.exit(__doc__)

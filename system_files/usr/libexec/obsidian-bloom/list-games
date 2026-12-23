@@ -1,10 +1,14 @@
 #!/usr/bin/python3 -I
 """List installed Steam and Heroic games as JSON for the Games shelf.
 
-Output: [{"name", "source", "launch": [argv], "image": "file://..." or ""}]
-Read-only: only reads Steam/Heroic metadata files in the user's home.
+Output: [{"name", "source", "launch": [argv], "image": "file://..." or "", "profile": its section in games.conf,
+          "anticheat": "ok" (runs on Linux) | "blocked" (needs Windows) | "" (none known), "anticheats": "BattlEye"}]
+Only reads Steam/Heroic metadata in the user's home. `list-games --refresh` first updates the anti-cheat list from
+areweanticheatyet.com's public data file if the copy is older than a week. `list-games --covers` first downloads missing
+cover art (Steam's and Epic's own image servers, no account needed) into ~/.local/share/obsidian-bloom/covers, where it
+stays for offline use.
 """
-import glob, hashlib, json, os, re, sys
+import glob, hashlib, json, os, re, sys, time, urllib.parse, urllib.request
 
 HOME = os.path.expanduser("~")
 STEAM_ROOTS = [f"{HOME}/.local/share/Steam", f"{HOME}/.steam/steam",
@@ -47,7 +51,9 @@ def steam_games():
                         break
                 games.append({"name": name, "source": "Steam",
                               "launch": ["steam", f"steam://rungameid/{appid}"],
-                              "image": f"file://{img}" if img else ""})
+                              "image": f"file://{img}" if img else "",
+                              "cover": f"steam-{appid}",
+                              "profile": f"steam_app_{appid}"})
     return games
 
 
@@ -76,8 +82,141 @@ def heroic_games():
                     break
             games.append({"name": info.get("title", app), "source": "Epic",
                           "launch": ["xdg-open", f"heroic://launch?appName={app}&runner=legendary"],
-                          "image": img})
+                          "image": img,
+                          "cover": "epic-" + re.sub(r"[^A-Za-z0-9]", "_", app), "art": art.get(app, []),
+                          "profile": re.sub(r"\W|_", "", info.get("title", app).lower())})
         break
+    return games
+
+
+COVERS = os.path.join(os.environ.get("XDG_DATA_HOME") or f"{HOME}/.local/share", "obsidian-bloom", "covers")
+STEAM_ART = "https://shared.akamai.steamstatic.com/store_item_assets/"
+
+
+def get(url, limit):
+    if not url.startswith("https://"):
+        raise ValueError("not https")
+    with urllib.request.urlopen(url, timeout=10) as r:
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("too big")
+    return data
+
+
+def steam_art(appid):
+    """Portrait cover URLs for a Steam app, best first"""
+    urls = []
+    try:
+        q = {"ids": [{"appid": int(appid)}], "context": {"language": "english", "country_code": "US"},
+             "data_request": {"include_assets": True}}
+        a = json.loads(get("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" +
+                           urllib.parse.quote(json.dumps(q)), 1_000_000))["response"]["store_items"][0]["assets"]
+        urls = [STEAM_ART + a["asset_url_format"].replace("${FILENAME}", a[k])
+                for k in ("library_capsule_2x", "library_capsule") if a.get(k)]
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        pass
+    return urls + [f"{STEAM_ART}steam/apps/{appid}/library_600x900_2x.jpg"]
+
+
+def steam_id(name):
+    """The Steam app with exactly this name: cover art for games whose own store has none"""
+    try:
+        found = json.loads(get("https://store.steampowered.com/api/storesearch/?cc=US&l=en&term=" + urllib.parse.quote(name), 1_000_000))
+        return next((i["id"] for i in found.get("items", []) if plain(i.get("name", "")) == plain(name)), None)
+    except (OSError, ValueError, KeyError, AttributeError):
+        return None
+
+
+def is_image(data):
+    return data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n" or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+
+
+def fetch_covers(games):
+    os.makedirs(COVERS, exist_ok=True)
+    for g in games:
+        path = os.path.join(COVERS, g["cover"])
+        try:
+            if os.path.exists(path) or time.time() - os.path.getmtime(path + ".none") < 86400:
+                continue  # have it, or nothing was found today
+        except OSError:
+            pass
+        appid = g["cover"][6:] if g["cover"].startswith("steam-") else None
+        urls = list(g.get("art", []))
+        if not appid and not urls:
+            appid = steam_id(g["name"])
+        if appid:
+            urls += steam_art(appid)
+        for url in urls:
+            try:
+                data = get(url, 15_000_000)
+            except (OSError, ValueError):
+                continue
+            if is_image(data):
+                with open(path + ".tmp", "wb") as f:
+                    f.write(data)
+                os.replace(path + ".tmp", path)
+                if os.path.exists(path + ".none"):
+                    os.remove(path + ".none")
+                break
+        else:
+            open(path + ".none", "w").close()
+
+
+def add_covers(games):
+    for g in games:
+        path = os.path.join(COVERS, g.pop("cover"))
+        g.pop("art", None)
+        if os.path.exists(path):
+            g["image"] = f"file://{path}"
+    return games
+
+
+AC_URL = "https://raw.githubusercontent.com/AreWeAntiCheatYet/AreWeAntiCheatYet/master/games.json"
+AC_CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or f"{HOME}/.cache", "obsidian-bloom", "anticheat.json")
+
+
+def refresh_anticheat():
+    try:
+        if time.time() - os.path.getmtime(AC_CACHE) < 7 * 86400:
+            return
+    except OSError:
+        pass
+    try:
+        with urllib.request.urlopen(AC_URL, timeout=8) as r:
+            data = r.read(20_000_000)
+        assert isinstance(json.loads(data), list)
+        os.makedirs(os.path.dirname(AC_CACHE), exist_ok=True)
+        with open(AC_CACHE + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(AC_CACHE + ".tmp", AC_CACHE)
+    except (OSError, ValueError, AssertionError):
+        pass  # offline: the old copy, or Heroic's own, does
+
+
+def plain(name):
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def add_anticheat(games):
+    known = []
+    for path in [AC_CACHE] + [f"{d}/areweanticheatyet.json" for d in HEROIC_DIRS]:
+        try:
+            known = json.load(open(path))
+            break
+        except (OSError, ValueError):
+            continue
+    by_steam, by_name = {}, {}
+    for g in known:
+        if g.get("anticheats"):
+            by_name[plain(g.get("name", ""))] = g
+            store = g.get("storeIds") or {}
+            if isinstance(store, dict) and store.get("steam"):
+                by_steam[str(store["steam"])] = g
+    for g in games:
+        hit = by_steam.get(g["profile"].removeprefix("steam_app_")) or by_name.get(plain(g["name"]))
+        status = hit.get("status") if hit else None
+        g["anticheat"] = "ok" if status in ("Supported", "Running") else "blocked" if status in ("Denied", "Broken") else ""
+        g["anticheats"] = ", ".join(hit["anticheats"]) if hit else ""
     return games
 
 
@@ -94,5 +233,13 @@ if __name__ == "__main__":
     if study_mode_on():  # Study Mode hides the Games shelf
         json.dump([], sys.stdout)
         sys.exit(0)
-    out = sorted(steam_games() + heroic_games(), key=lambda g: g["name"].lower())
+    if "--refresh" in sys.argv[1:]:
+        refresh_anticheat()
+    found = steam_games() + heroic_games()
+    if "--covers" in sys.argv[1:]:
+        try:
+            fetch_covers(found)
+        except OSError:
+            pass  # disk full or read-only: the stores' own cached pictures do
+    out = sorted(add_anticheat(add_covers(found)), key=lambda g: g["name"].lower())
     json.dump(out, sys.stdout)

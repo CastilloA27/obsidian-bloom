@@ -95,6 +95,14 @@ command -v qemu-system-x86_64 >/dev/null && [ -x /usr/libexec/virtiofsd ] && com
 # 9. Games shelf plugin: manifest parses, helper runs and returns a JSON list
 GS=/etc/xdg/quickshell/dms-plugins/obGamesShelf
 python3 -c "import json;d=json.load(open('$GS/plugin.json'));assert d['type']=='launcher'" 2>/dev/null && [ -f $GS/GamesShelf.qml ] && pass "games shelf plugin" || fail "games shelf plugin broken"
+python3 - <<'PY' && pass "game covers are used from local storage" || fail "game covers broken"
+import json, os, subprocess, tempfile
+h = tempfile.mkdtemp(); a = f"{h}/.local/share/Steam/steamapps"; c = f"{h}/.local/share/obsidian-bloom/covers"
+os.makedirs(a); os.makedirs(c); open(f"{c}/steam-5", "w").close()
+open(f"{a}/appmanifest_5.acf", "w").write('"appid" "5"\n"name" "Test"')
+o = json.loads(subprocess.check_output(["/usr/libexec/obsidian-bloom/list-games"], env={"HOME": h, "PATH": "/usr/bin"}))
+assert o[0]["image"] == f"file://{c}/steam-5" and "cover" not in o[0], o
+PY
 DI=/etc/xdg/quickshell/dms-plugins/obDesktopIcons
 python3 -c "import json;d=json.load(open('$DI/plugin.json'));assert d['type']=='desktop'" 2>/dev/null && [ -f $DI/DesktopIcons.qml ] && pass "desktop icons plugin" || fail "desktop icons plugin broken"
 BG=/etc/xdg/quickshell/dms-plugins/obBulge
@@ -106,6 +114,36 @@ python3 -c "import json;d=json.load(open('/usr/share/obsidian-bloom/dms/settings
     && pass "island default survives load; bulge without frame" || fail "island default vs frame (DMS clears islands when the frame is on)"
 for f in settings plugin_settings session; do python3 -c "import json;json.load(open('/usr/share/obsidian-bloom/dms/$f.json'))" 2>/dev/null && pass "dms seed $f.json" || fail "dms seed $f.json invalid"; done
 out=$(HOME=/tmp/gs-home /usr/libexec/obsidian-bloom/list-games 2>&1) && [ "$out" = "[]" ] && pass "list-games helper" || fail "list-games: $out"
+
+# Per-game profiles: rule marks games, helpers behave (set/refuse/reset; pause and resume with nothing running)
+GP=/usr/libexec/obsidian-bloom; GC=$(mktemp -d)
+grep -q 'content = "game"' /usr/share/obsidian-bloom/hypr/hyprland.lua && [ -f /usr/share/obsidian-bloom/hypr/games.lua ] \
+    && XDG_CONFIG_HOME=$GC $GP/game-profile set steam_app_1 vrr off && grep -q '^vrr = off' $GC/obsidian-bloom/games.conf \
+    && ! XDG_CONFIG_HOME=$GC $GP/game-profile set steam_app_1 vrr maybe 2>/dev/null \
+    && XDG_RUNTIME_DIR=$GC $GP/game-downloads pause && XDG_RUNTIME_DIR=$GC $GP/game-downloads resume && [ ! -e $GC/obsidian-bloom-paused-downloads ] \
+    && pass "per-game profiles" || fail "per-game profiles broken"
+rm -rf "$GC"
+
+# Animation packs, shelf badges, focus timer
+HY=/usr/share/obsidian-bloom/hypr; DM=/usr/share/quickshell/dms
+[ -f $HY/motion.lua ] && grep -q 'hypr/motion.lua' $HY/hyprland.lua && grep -q 'motion-pack.json' $DM/Modules/DIsland/DIslandSurface.qml \
+    && pass "animation packs" || fail "animation packs broken"
+AH=$(mktemp -d); mkdir -p $AH/.local/share/Steam/steamapps $AH/.cache/obsidian-bloom
+echo '[{"name":"Blocked Game","status":"Denied","anticheats":["X"],"storeIds":{"steam":"1"}},{"name":"Good Game","status":"Running","anticheats":["Y"],"storeIds":{}}]' > $AH/.cache/obsidian-bloom/anticheat.json
+for g in "1 Blocked Game" "2 Good Game" "3 Other"; do printf '"appid" "%s"\n"name" "%s"\n' "${g%% *}" "${g#* }" > $AH/.local/share/Steam/steamapps/appmanifest_${g%% *}.acf; done
+[ "$(HOME=$AH XDG_CACHE_HOME= XDG_STATE_HOME= $GP/list-games | python3 -c 'import json,sys; print(sorted((g["name"], g["anticheat"]) for g in json.load(sys.stdin)))')" \
+    = "[('Blocked Game', 'blocked'), ('Good Game', 'ok'), ('Other', '')]" ] && grep -rq obBadge $DM/Modals/DLauncherV2 \
+    && pass "anti-cheat badges" || fail "anti-cheat badges broken"
+rm -rf "$AH"
+[ -f $HY/focus.lua ] && grep -q 'hypr/focus.lua' $HY/hyprland.lua && [ -f $DM/Services/ObFocusTimer.qml ] && [ -f /etc/xdg/quickshell/dms-plugins/obStudyMode/FocusPanel.qml ] \
+    && grep -q obFocus $DM/Modules/DIsland/Activities/HomeCompact.qml && pass "focus timer" || fail "focus timer broken"
+
+grep -q obBody $DM/Modals/DLauncherV2/DLauncherV2ModalHost.qml && grep -q obReveal $DM/Modals/DLauncherV2/ResultsList.qml \
+    && pass "launcher motion patch" || fail "launcher motion patch missing"
+FH=$(mktemp -d)
+XDG_DATA_HOME=$FH XDG_STATE_HOME=$FH $GP/song-folders a020f0 Papirus-Dark >/dev/null && grep -q 'url(#obf)' $FH/icons/ObsidianBloomFolders/64x64/places/folder-documents.svg \
+    && ! grep -q 'url(#obf)' $FH/icons/ObsidianBloomFolders/22x22/places/folder-documents.svg && pass "glass folders" || fail "glass folders broken"
+rm -rf "$FH"
 
 # 10. Session plumbing from the usability review
 [ -f /usr/lib/systemd/user/hyprland-session.target ] && pass "hyprland-session.target" || fail "hyprland-session.target missing"
@@ -159,7 +197,7 @@ grep -q "obAccentGlideMs" /usr/share/quickshell/dms/Common/Theme.qml \
     && grep -q "_obLast" /usr/share/quickshell/dms/DCommon/Widgets/DColorAnimation.qml \
     && pass "accent changes glide on one clock" || fail "accent-glide patch missing"
 SF=$(mktemp -d); XDG_DATA_HOME=$SF XDG_STATE_HOME=$SF/s /usr/libexec/obsidian-bloom/song-folders 1FBEAA Papirus-Dark >/dev/null 2>&1
-[ "$(find "$SF/icons/ObsidianBloomFolders" -name folder.svg 2>/dev/null | wc -l)" -gt 5 ] && grep -qi 1fbeaa "$SF/icons/ObsidianBloomFolders/48x48/places/folder.svg" \
+[ "$(find "$SF/icons/ObsidianBloomFolders" -name folder.svg 2>/dev/null | wc -l)" -gt 5 ] && grep -qi 1fbeaa "$SF/icons/ObsidianBloomFolders/22x22/places/folder.svg" \
     && pass "song-folders builds the folder theme" || fail "song-folders produced no folders"
 rm -rf "$SF"
 grep -q "ob_wallpaper_tint.frag.qsb" /usr/share/quickshell/dms/Modules/WallpaperBackground.qml \

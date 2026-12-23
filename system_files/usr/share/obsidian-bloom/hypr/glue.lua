@@ -159,19 +159,27 @@ end
 function OB.toggle_game_mode()
     OB.set_game_mode(read_state("gamemode", "off") ~= "on")
 end
--- never start a session in Game Mode or Study Mode
-if read_state("gamemode", "off") == "on" then write_state("gamemode", "off") end
-if read_state("studymode", "off") == "on" then write_state("studymode", "off") end
-
--- Games: Steam/Proton (steam_app_*), gamescope, and Wine/Proton games from Heroic (class *.exe)
-local function is_game(w)
-    local c = string.lower(w.class or w.initial_class or "")
-    return c:find("^steam_app_") or c:find("^gamescope") or c:find("%.exe$") or c:find("fortnite")
+-- Same id across `hyprctl reload`, new for every session: this Hyprland's pid + the boot
+do
+    local function first(p) local f = io.open(p); local v = f and f:read("l") or ""; if f then f:close() end; return v end
+    OB.session_id = (first("/proc/self/stat"):match("^%d+") or "") .. "-" .. first("/proc/sys/kernel/random/boot_id")
 end
+local same_session = read_state("session-id", "") == OB.session_id
+write_state("session-id", OB.session_id)
+-- never start a session in Game Mode or Study Mode (a config reload keeps Study Mode: the focus timer may be running)
+if read_state("gamemode", "off") == "on" then write_state("gamemode", "off") end
+if not same_session and read_state("studymode", "off") == "on" then write_state("studymode", "off") end
+
+-- Which windows are games, and each game's own profile (monitor, refresh rate, VRR, downloads): games.lua
+local games = OB_GAMES -- loaded by hyprland.lua
+local is_game = games.is_game
 local function is_fullscreen(w) return ((w.fullscreen or 0) & 2) ~= 0 end
-local fs_games = {} -- address -> true for fullscreen games
+local fs_games = {} -- address -> does this fullscreen game want Game Mode?
 local function auto_check()
-    if next(fs_games) then
+    local want = false
+    for _, gm in pairs(fs_games) do want = want or gm end
+    if not next(fs_games) then games.stop() end
+    if want then
         OB.set_game_mode(true, true)
     elseif read_state("gamemode-auto", "no") == "yes" then
         OB.set_game_mode(false)
@@ -179,13 +187,21 @@ local function auto_check()
 end
 local function track(w)
     if not w or not w.address then return end
-    if is_game(w) and is_fullscreen(w) then fs_games[w.address] = true else fs_games[w.address] = nil end
+    if is_game(w) and is_fullscreen(w) then
+        fs_games[w.address] = games.profile(w).game_mode == "on"
+        games.start(w)
+    else
+        fs_games[w.address] = nil
+    end
     auto_check()
 end
-hl.on("window.open", track)
+hl.on("window.open", function(w)
+    if w and w.address and is_game(w) then games.opened(w) end
+    track(w)
+end)
 hl.on("window.fullscreen", track)
 hl.on("window.close", function(w)
-    if w and w.address and fs_games[w.address] then fs_games[w.address] = nil; auto_check() end
+    if w and w.address and fs_games[w.address] ~= nil then fs_games[w.address] = nil; auto_check() end
 end)
 
 ------------------------------------------------------------------
@@ -233,6 +249,7 @@ function OB.set_study_mode(on)
         notify("Study Mode off", "Everything is back as it was.", "school")
     end
 end
+function OB.study_mode_on() return read_state("studymode", "off") == "on" end
 function OB.toggle_study_mode()
     OB.set_study_mode(read_state("studymode", "off") ~= "on")
 end
