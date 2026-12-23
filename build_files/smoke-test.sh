@@ -107,6 +107,15 @@ python3 -c "import json;d=json.load(open('/usr/share/obsidian-bloom/dms/settings
 for f in settings plugin_settings session; do python3 -c "import json;json.load(open('/usr/share/obsidian-bloom/dms/$f.json'))" 2>/dev/null && pass "dms seed $f.json" || fail "dms seed $f.json invalid"; done
 out=$(HOME=/tmp/gs-home /usr/libexec/obsidian-bloom/list-games 2>&1) && [ "$out" = "[]" ] && pass "list-games helper" || fail "list-games: $out"
 
+# Per-game profiles: rule marks games, helpers behave (set/refuse/reset; pause and resume with nothing running)
+GP=/usr/libexec/obsidian-bloom; GC=$(mktemp -d)
+grep -q 'content = "game"' /usr/share/obsidian-bloom/hypr/hyprland.lua && [ -f /usr/share/obsidian-bloom/hypr/games.lua ] \
+    && XDG_CONFIG_HOME=$GC $GP/game-profile set steam_app_1 vrr off && grep -q '^vrr = off' $GC/obsidian-bloom/games.conf \
+    && ! XDG_CONFIG_HOME=$GC $GP/game-profile set steam_app_1 vrr maybe 2>/dev/null \
+    && XDG_RUNTIME_DIR=$GC $GP/game-downloads pause && XDG_RUNTIME_DIR=$GC $GP/game-downloads resume && [ ! -e $GC/obsidian-bloom-paused-downloads ] \
+    && pass "per-game profiles" || fail "per-game profiles broken"
+rm -rf "$GC"
+
 # 10. Session plumbing from the usability review
 [ -f /usr/lib/systemd/user/hyprland-session.target ] && pass "hyprland-session.target" || fail "hyprland-session.target missing"
 grep -q 'FileChooser=kde' /etc/xdg/xdg-desktop-portal/hyprland-portals.conf && pass "portal prefs" || fail "portal prefs missing"

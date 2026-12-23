@@ -33,6 +33,36 @@ QtObject {
         onFileChanged: reload()
     }
 
+    // Per-game switches (hypr/games.lua applies them the next time the game opens)
+    property FileView profiles: FileView {
+        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/obsidian-bloom/games.conf"
+        blockLoading: true
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+    }
+    readonly property var switches: [
+        { key: "monitor", on: "main", off: "keep", icon: "monitor", text: "Open on the gaming monitor" },
+        { key: "vrr", on: "on", off: "off", icon: "sync", text: "Adaptive sync (VRR)" },
+        { key: "game_mode", on: "on", off: "off", icon: "sports_esports", text: "Game Mode" },
+        { key: "pause_downloads", on: "on", off: "off", icon: "downloading", text: "Pause downloads" }
+    ]
+
+    function setting(profile, key, fallback) {
+        let section = "", own, general;
+        for (const line of (profiles.text() || "").split("\n")) {
+            const head = line.match(/^\s*\[(.+)\]\s*$/);
+            const pair = line.match(/^\s*(\w+)\s*=\s*(\S+)\s*$/);
+            if (head)
+                section = head[1].toLowerCase();
+            else if (pair && pair[1] === key && section === profile)
+                own = pair[2];
+            else if (pair && pair[1] === key && section === "default")
+                general = pair[2];
+        }
+        return own ?? general ?? fallback;
+    }
+
     signal itemsChanged
 
     // Fresh scan in the background; writes the cache, then asks the launcher to refresh
@@ -70,7 +100,8 @@ QtObject {
             comment: g.source,
             categories: ["Games"],
             imageUrl: g.image || "",
-            action: "launch:" + JSON.stringify(g.launch)
+            action: "launch:" + JSON.stringify(g.launch),
+            profile: g.profile || ""
         };
     }
 
@@ -95,7 +126,18 @@ QtObject {
         }
     }
 
+    // Right-click a game: its own switches (a tick means on)
     function getContextMenuActions(item) {
-        return [];
+        if (!item?.profile)
+            return [];
+        return switches.map(o => {
+            const on = setting(item.profile, o.key, o.on) !== o.off;
+            return {
+                icon: on ? "check" : o.icon,
+                text: o.text + (on ? ": on" : ": off"),
+                closeLauncher: false,
+                action: () => Quickshell.execDetached(["/usr/libexec/obsidian-bloom/game-profile", "set", item.profile, o.key, on ? o.off : o.on])
+            };
+        });
     }
 }

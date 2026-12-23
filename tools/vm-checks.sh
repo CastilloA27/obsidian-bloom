@@ -90,6 +90,21 @@ want "clicking the active window gives it the keyboard" 'ls /tmp/clicked' /tmp/c
 input click $MID; input key super+w
 q 'hyprctl output remove OB-2' >/dev/null; sleep 4
 
+# A game (an X11 window with a Steam class, like Proton's): marked as a game so VRR and direct scanout can act on it,
+# full refresh rate and Game Mode while full screen, everything back afterwards
+as tester@127.0.0.1 'cat >/tmp/game.py' <"${HERE:-$(dirname "$0")}/vm-fake-game.py"
+RATE='hyprctl monitors -j | jq ".[0].refreshRate | round"'
+MAX=$(q "$RATE"); q 'M=$(hyprctl monitors -j | jq -r ".[0]|\"\(.width)x\(.height)\""); hyprctl eval "hl.monitor({output=\"\",mode=\"$M@60\",position=\"0x0\",scale=1})"' >/dev/null; sleep 3
+LOW=$(q "$RATE")
+q 'GDK_BACKEND=x11 DISPLAY=:0 setsid -f python3 /tmp/game.py steam_app_42 >/dev/null 2>&1' >/dev/null; sleep 5
+want "a full-screen game is marked as a game" 'hyprctl clients -j | jq -r ".[]|select(.class==\"steam_app_42\")|\"\(.fullscreen) \(.contentType)\""' "2 game"
+want "Game Mode turns on with it" 'cat ~/.local/state/obsidian-bloom/gamemode' on
+want "the monitor runs at full rate during the game" "$RATE" "$MAX"
+q 'pkill -f /tmp/game.py' >/dev/null
+want "Game Mode turns off after it" 'cat ~/.local/state/obsidian-bloom/gamemode' off
+want "the refresh rate goes back" "$RATE" "$LOW"
+q 'hyprctl reload' >/dev/null; sleep 4
+
 # A click without moving the mouse, right after minimizing the window under it, belongs to the window now visible there
 as tester@127.0.0.1 'cat >/tmp/probe.py' <"${HERE:-$(dirname "$0")}/vm-click-probe.py"
 q 'for w in "back 900 560" "front 500 360"; do GDK_BACKEND=wayland setsid -f python3 /tmp/probe.py $w >/dev/null 2>&1; sleep 4; done' >/dev/null

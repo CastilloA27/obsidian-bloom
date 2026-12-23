@@ -1,0 +1,30 @@
+#!/usr/bin/python3 -I
+"""Read or change per-game profiles in ~/.config/obsidian-bloom/games.conf (used by hypr/games.lua and the Games shelf).
+
+  game-profile set GAME KEY VALUE   e.g. game-profile set steam_app_1091500 vrr off   (GAME can be "default")
+  game-profile reset GAME           back to the defaults
+"""
+import configparser, os, re, sys
+
+CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "obsidian-bloom", "games.conf")
+VALUES = {"monitor": r"main|keep|[A-Za-z0-9-]+", "refresh": "max|keep", "vrr": "on|off", "game_mode": "on|off", "pause_downloads": "on|off"}
+
+args = sys.argv[1:]
+conf = configparser.ConfigParser(default_section="\0", interpolation=None)
+conf.read(CONF)
+if len(args) == 4 and args[0] == "set":
+    _, game, key, value = args
+    if not re.fullmatch(r"[\w.-]+", game) or key not in VALUES or not re.fullmatch(VALUES[key], value):
+        sys.exit(f"game-profile: not allowed: {game} {key} {value}")
+    game = game.lower()
+    if not conf.has_section(game):
+        conf.add_section(game)
+    conf.set(game, key, value)
+elif len(args) == 2 and args[0] == "reset":
+    conf.remove_section(args[1].lower())
+else:
+    sys.exit(__doc__)
+os.makedirs(os.path.dirname(CONF), exist_ok=True)
+with open(CONF + ".tmp", "w") as f:
+    conf.write(f)
+os.replace(CONF + ".tmp", CONF)

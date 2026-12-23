@@ -163,15 +163,16 @@ end
 if read_state("gamemode", "off") == "on" then write_state("gamemode", "off") end
 if read_state("studymode", "off") == "on" then write_state("studymode", "off") end
 
--- Games: Steam/Proton (steam_app_*), gamescope, and Wine/Proton games from Heroic (class *.exe)
-local function is_game(w)
-    local c = string.lower(w.class or w.initial_class or "")
-    return c:find("^steam_app_") or c:find("^gamescope") or c:find("%.exe$") or c:find("fortnite")
-end
+-- Which windows are games, and each game's own profile (monitor, refresh rate, VRR, downloads): games.lua
+local games = dofile("/usr/share/obsidian-bloom/hypr/games.lua")
+local is_game = games.is_game
 local function is_fullscreen(w) return ((w.fullscreen or 0) & 2) ~= 0 end
-local fs_games = {} -- address -> true for fullscreen games
+local fs_games = {} -- address -> does this fullscreen game want Game Mode?
 local function auto_check()
-    if next(fs_games) then
+    local want = false
+    for _, gm in pairs(fs_games) do want = want or gm end
+    if not next(fs_games) then games.stop() end
+    if want then
         OB.set_game_mode(true, true)
     elseif read_state("gamemode-auto", "no") == "yes" then
         OB.set_game_mode(false)
@@ -179,13 +180,21 @@ local function auto_check()
 end
 local function track(w)
     if not w or not w.address then return end
-    if is_game(w) and is_fullscreen(w) then fs_games[w.address] = true else fs_games[w.address] = nil end
+    if is_game(w) and is_fullscreen(w) then
+        fs_games[w.address] = games.profile(w).game_mode == "on"
+        games.start(w)
+    else
+        fs_games[w.address] = nil
+    end
     auto_check()
 end
-hl.on("window.open", track)
+hl.on("window.open", function(w)
+    if w and w.address and is_game(w) then games.opened(w) end
+    track(w)
+end)
 hl.on("window.fullscreen", track)
 hl.on("window.close", function(w)
-    if w and w.address and fs_games[w.address] then fs_games[w.address] = nil; auto_check() end
+    if w and w.address and fs_games[w.address] ~= nil then fs_games[w.address] = nil; auto_check() end
 end)
 
 ------------------------------------------------------------------

@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """List installed Steam and Heroic games as JSON for the Games shelf.
 
-Output: [{"name", "source", "launch": [argv], "image": "file://..." or ""}]
+Output: [{"name", "source", "launch": [argv], "image": "file://..." or "", "profile": its section in games.conf}]
 Read-only: only reads Steam/Heroic metadata files in the user's home.
 """
 import glob, hashlib, json, os, re, sys
@@ -47,7 +47,8 @@ def steam_games():
                         break
                 games.append({"name": name, "source": "Steam",
                               "launch": ["steam", f"steam://rungameid/{appid}"],
-                              "image": f"file://{img}" if img else ""})
+                              "image": f"file://{img}" if img else "",
+                              "profile": f"steam_app_{appid}"})
     return games
 
 
@@ -76,7 +77,8 @@ def heroic_games():
                     break
             games.append({"name": info.get("title", app), "source": "Epic",
                           "launch": ["xdg-open", f"heroic://launch?appName={app}&runner=legendary"],
-                          "image": img})
+                          "image": img,
+                          "profile": re.sub(r"\W|_", "", info.get("title", app).lower())})
         break
     return games
 

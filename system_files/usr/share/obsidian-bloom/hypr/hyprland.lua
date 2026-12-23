@@ -236,7 +236,8 @@ hl.window_rule({ name = "float-all", match = { class = ".*" }, float = true })
 hl.window_rule({ name = "center-new", match = { class = ".*", float = true }, center = true })
 hl.window_rule({
     name = "games-immediate",
-    match = { class = "^(steam_app_.*|gamescope|(?i:fortnite.*))$" }, -- Proton reports fortniteclient-win64-shipping.exe
+    match = { class = "(?i)^(steam_app_.*|gamescope.*|fortnite.*|.*\\.exe)$" }, -- same games as games.lua (Wine/Proton: name.exe)
+    content = "game",      -- adaptive sync (vrr = 3) and direct scanout (2) only act on windows marked as games; none mark themselves
     immediate = true,
     no_blur = true,
     no_anim = true,

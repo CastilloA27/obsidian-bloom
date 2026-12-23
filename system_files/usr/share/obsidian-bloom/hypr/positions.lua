@@ -15,7 +15,7 @@ end
 -- Apps that manage their own placement or shouldn't be remembered
 local function skip(class)
     if not class or class == "" then return true end
-    return class:match("^steam_app_") or class:match("^gamescope") or class:lower():match("fortnite")
+    return class:match("^steam_app_") or class:match("^gamescope") or class:lower():match("fortnite") or class:lower():match("%.exe$")
         or class:match("^dev%.duxlabs%.shell") or class:match("^com%.danklinux%.dms")
         or class:match("^xdg%-desktop%-portal") or class:match("^org%.freedesktop%.impl%.portal")
 end
