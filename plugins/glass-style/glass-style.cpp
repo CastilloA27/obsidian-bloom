@@ -24,6 +24,7 @@
 #include <QStandardPaths>
 #include <QStyleOption>
 #include <QStylePlugin>
+#include <QTimer>
 
 namespace {
 bool dark(const QPalette &p) { return p.color(QPalette::Window).lightnessF() < 0.5; }
@@ -36,8 +37,10 @@ public:
         : QProxyStyle(QStringLiteral("breeze"))
         , m_on(glass && QCoreApplication::applicationName() == QLatin1String("dolphin"))
     {
-        if (m_on)
+        if (m_on) {
             qApp->installEventFilter(this);
+            QTimer::singleShot(0, this, [] { readableSelection(qApp->palette()); });   // after KDE set its own palette
+        }
         QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/KGlobalSettings"), QStringLiteral("org.kde.KGlobalSettings"),
                                               QStringLiteral("notifyChange"), this, SLOT(settingsChanged(int, int)));
     }
@@ -137,10 +140,23 @@ private Q_SLOTS:
         auto scheme = KSharedConfig::openConfig(path);
         scheme->reparseConfiguration();   // song colours rewrite the same file
         qApp->setProperty("KDE_COLOR_SCHEME_PATH", path);
-        qApp->setPalette(KColorScheme::createApplicationPalette(scheme));
+        const QPalette pal = KColorScheme::createApplicationPalette(scheme);
+        if (on())
+            readableSelection(pal);
+        else
+            qApp->setPalette(pal);
     }
 
 private:
+    // The scheme's selected-text colour is made for a solid accent background. On our see-through tiles it can vanish
+    // (white on pale lilac by day), so labels keep the normal text colour; text fields still select on solid accent.
+    static void readableSelection(QPalette pal) {
+        const QPalette fields = pal;
+        for (auto g : {QPalette::Active, QPalette::Inactive, QPalette::Disabled})
+            pal.setColor(g, QPalette::HighlightedText, pal.color(g, QPalette::Text));
+        qApp->setPalette(pal);
+        qApp->setPalette(fields, "QLineEdit");
+    }
     static constexpr int kGap = 6, kPad = 6;
     bool m_on;
     bool on() const { return m_on; }
