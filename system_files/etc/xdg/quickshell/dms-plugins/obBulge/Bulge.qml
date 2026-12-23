@@ -40,11 +40,11 @@ PluginComponent {
     // a spring needs time to settle: ~4.6 / (damping * omega) seconds, longest of the two
     function settleMs(resp, damp) { return 4.6 / (Math.max(0.2, Math.min(1, damp)) * 2 * Math.PI / resp) * 1000; }
     readonly property int tIn: (spring ? Math.max(settleMs(spring[0], spring[1]), spring[2] + settleMs(spring[3], spring[4])) : 420) * slow
-    // How it closes: "<kind>,<ms>" (closing() below). "now" = the opening played backwards. OB_DOCK_CLOSE overrides it
+    // How it closes: "<kind>,<ms>" (closing() below). Default = the owner's pick (2026-12-23, D); "now" = the opening played backwards. OB_DOCK_CLOSE overrides it
     // (motion-picker test sessions); an animation pack may bring its own time.
-    readonly property var close: (Quickshell.env("OB_DOCK_CLOSE") || root.pack.dockClose || "now,280").split(",")
+    readonly property var close: (Quickshell.env("OB_DOCK_CLOSE") || root.pack.dockClose || "gather,400").split(",")
     readonly property string closeKind: close[0]
-    readonly property int tOut: (Quickshell.env("OB_DOCK_CLOSE") ? Number(close[1]) || 280 : pack.dockOut || Number(close[1]) || 280) * slow
+    readonly property int tOut: (Quickshell.env("OB_DOCK_CLOSE") ? Number(close[1]) || 280 : pack.dockOut || Number(close[1]) || 400) * slow
     // icons fade in once the width spring has spread the glass to 90% (published for the patched DockBody)
     readonly property int iconDelayMs: {
         if (!spring) return 230;
