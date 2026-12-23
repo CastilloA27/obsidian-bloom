@@ -3,7 +3,6 @@
 # Only manages files it created (symlinks into /usr/share/obsidian-bloom); never overwrites a user's own file.
 set -u
 mode=${1:-night}; [[ $mode == day ]] || mode=night
-T=/usr/share/obsidian-bloom/themes/$mode
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}
 mkdir -p "$STATE"
@@ -12,6 +11,15 @@ if [[ ${1:-} == --reload ]]; then   # ob-song-colors: only the "apps, pick it up
     reload_apps
     exit 0
 fi
+# One run at a time: a quick double toggle or a song change during a switch used to mix two runs' files. A run
+# that had to wait applies the newest mode, not the one it was started with (the glue writes it before calling us).
+exec 9>"$STATE/apply-mode.lock"
+if ! flock -n 9; then
+    flock -w 20 9
+    now=$(cat "$STATE/mode" 2>/dev/null); [[ $now == day || $now == night ]] && mode=$now
+fi
+echo "$mode" > "$STATE/mode"                             # (gtk-session below reads it)
+T=/usr/share/obsidian-bloom/themes/$mode
 # Song colours (ob-song-colors writes song-accent "RRGGBB RRGGBB" while one is on): render this mode's app
 # themes with the brand purples swapped for the song's, into the state dir, and link those instead.
 # Kitty follows live (SIGUSR1); GTK/Qt/KDE apps pick it up when they next open.
@@ -116,7 +124,6 @@ style=Breeze
 [[ -e /usr/lib64/qt6/plugins/styles/obsidian-glass.so ]] && style=ObsidianGlass   # ObsidianBreeze: the same without the glass Dolphin
 printf '# Written by apply-mode for the Obsidian Bloom session; do not edit\n[UiSettings]\nColorScheme=%s\n\n[Icons]\nTheme=%s\n\n[KDE]\nwidgetStyle=%s\n' \
     "$scheme" "$icons" "$style" > "$STATE/kde-session/kdeglobals.tmp" && mv "$STATE/kde-session/kdeglobals.tmp" "$STATE/kde-session/kdeglobals"
-echo "$mode" > "$STATE/mode"                             # (gtk-session below reads it)
 # Running apps pick the change up: kitty (SIGUSR1), GTK (gsettings bounce: the same name again isn't a change),
 # KDE apps (KIconLoader/KGlobalSettings), desktop icons (folders-live). ob-song-colors builds everything first
 # with OB_DEFER_RELOAD=1 and calls "apply-mode --reload" halfway through its glide, so they switch in step.
