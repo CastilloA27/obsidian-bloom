@@ -17,6 +17,7 @@ RUN chmod 644 /etc/ssh/ob-vm.keys && printf 'AuthorizedKeysFile .ssh/authorized_
 # The installer runs inside this same image without a populated /var: give it /root, or it can't be reached.
 RUN printf '[Unit]\\nDefaultDependencies=no\\nBefore=systemd-tmpfiles-setup.service\\nAfter=local-fs.target\\n[Service]\\nType=oneshot\\nExecStart=/usr/bin/mkdir -p -m 700 /var/roothome\\n[Install]\\nWantedBy=sysinit.target\\n' >/usr/lib/systemd/system/ob-vm-root.service && systemctl enable ob-vm-root.service && systemctl mask greenboot-healthcheck.service bazzite-hardware-setup.service
 L
+podman rmi -f localhost/ob-vm-disk >/dev/null 2>&1   # the last run's test layer; otherwise every run leaves 14 GB of dangling image
 podman build -q -t localhost/ob-vm-disk "$OUT/layer" >/dev/null || { echo "could not build the test layer"; exit 1; }
 echo "installing to a virtual disk..."
 bcvk to-disk --filesystem btrfs --disk-size 45G --memory 6G --vcpus 6 --karg rhgb --karg quiet --karg console=tty0 \
