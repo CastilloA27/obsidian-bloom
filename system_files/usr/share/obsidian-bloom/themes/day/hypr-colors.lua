@@ -11,7 +11,7 @@ hl.config({
             color = "rgba(C9A6F273)",
             color_inactive = "rgba(0000002e)",
         },
-        blur = { variant = 8 },
+        blur = { variant = 0 },
         dim_strength = 0.08,
     },
     misc = { background_color = "rgba(F4F1F8ff)" },

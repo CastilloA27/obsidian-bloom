@@ -7,7 +7,8 @@
     "icon": "bolt",
     "type": "launcher",
     "trigger": "!",
-    "viewMode": "tile",
+    "viewMode": "grid",
+    "viewModeEnforced": true,
     "component": "./QuickActions.qml",
     "permissions": ["process"]
 }

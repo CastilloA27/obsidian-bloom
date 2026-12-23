@@ -13,6 +13,7 @@
 #   tools/headless-session.sh ipc <target> <function> [args]
 #   tools/headless-session.sh stop
 set -euo pipefail
+# (env -i also wipes the private bus address, so it is handed over explicitly; without it everything lands on the owner's live bus)
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 BASE="$HOME/.cache/ob-headless"
 T="$BASE/home"
@@ -32,7 +33,7 @@ start)
     if ! parent_up; then
         mkdir -p "$BASE/kwin-home"
         rm -f "$RT/ob-headless-0" "$RT/ob-headless-0.lock"   # stale from an earlier run (no KWin is using them)
-        setsid -f dbus-run-session -- env -i HOME="$BASE/kwin-home" USER="$USER" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$RT" ${OB_KWIN_COMPOSE:+KWIN_COMPOSE=$OB_KWIN_COMPOSE} \
+        setsid -f dbus-run-session -- sh -c 'exec env -i DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" "$@"' _ HOME="$BASE/kwin-home" USER="$USER" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$RT" DBUS_SYSTEM_BUS_ADDRESS=unix:path=/dev/null ${OB_KWIN_COMPOSE:+KWIN_COMPOSE=$OB_KWIN_COMPOSE} \
             kwin_wayland --virtual --width 1920 --height 1080 --socket ob-headless-0 > "$BASE/parent.log" 2>&1 < /dev/null
         for _ in $(seq 20); do [ -S "$RT/ob-headless-0" ] && break; sleep 0.5; done
         echo ob-headless-0 > "$PSOCKF"
@@ -42,8 +43,8 @@ start)
     cp "$REPO/system_files/usr/share/obsidian-bloom/dms/"{settings,plugin_settings}.json "$T/.config/dms/"
     cp "$REPO/system_files/usr/share/obsidian-bloom/dms/session.json" "$T/.local/state/dms/"
     sed -i 's/"DP-2"/"WAYLAND-1"/g' "$T/.config/dms/settings.json"   # the test screen stands in for the Acer
-    # nobody types in the test session: no idle lock / screen-off (DMS locked it mid-test)
-    python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d.update(acLockTimeout=0, acMonitorTimeout=0, acSuspendTimeout=0, batteryLockTimeout=0, batteryMonitorTimeout=0); json.dump(d, open(p, "w"), indent=2)' "$T/.config/dms/settings.json"
+    # nobody types in the test session, and the live session locking must not lock it too (logind): no idle lock / screen-off (DMS locked it mid-test)
+    python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d.update(acLockTimeout=0, acMonitorTimeout=0, acSuspendTimeout=0, batteryLockTimeout=0, batteryMonitorTimeout=0, loginctlLockIntegration=False, lockBeforeSuspend=False); json.dump(d, open(p, "w"), indent=2)' "$T/.config/dms/settings.json"
     # the repo's DMS plugins (bulge, desktop icons, …) as user plugins, so they win over the installed copies
     mkdir -p "$T/.config/dms/plugins"; cp -a "$REPO/system_files/etc/xdg/quickshell/dms-plugins/." "$T/.config/dms/plugins/"
     # repo's Hyprland config, with the session-start block cut down to "start DMS"
@@ -59,6 +60,10 @@ s = s[:a] + f'hl.on("hyprland.start", function()\n    hl.exec_cmd("{pre}dms run 
 import glob, os
 repo_share = os.path.dirname(os.path.dirname(src))            # …/system_files/usr/share/obsidian-bloom
 s = s.replace('"/usr/share/obsidian-bloom/', '"' + repo_share + '/')
+if os.environ.get("OB_HYPRBARS_SO"):   # same for hyprbars
+    s = s.replace("/usr/lib64/hyprland/plugins/hyprbars.so", os.environ["OB_HYPRBARS_SO"])
+if os.environ.get("OB_GENIE_SO"):   # a locally built genie plugin instead of the image's
+    s = s.replace("/usr/lib64/hyprland/plugins/genie.so", os.environ["OB_GENIE_SO"])
 s += '\nhl.config({ misc = { disable_watchdog_warning = true } })   -- the test runs Hyprland without start-hyprland\n'
 s += '\nhl.monitor({ output = "WAYLAND-1", mode = "1920x1080", position = "0x0", scale = 1 }) -- test screen = the Acer\n'
 open(dst, "w").write(s)
@@ -66,9 +71,9 @@ EOF
     ver=$(grep -oE '^[0-9]+\.[0-9]+' "$DMS/VERSION" 2>/dev/null || true); [ -n "$ver" ] && touch "$T/.config/dms/.changelog-$ver"
     rm -f "$SIGF"   # never fall back to a previous (dead or other) instance
     before=$(ls "$RT/hypr" 2>/dev/null | sort)
-    setsid -f dbus-run-session -- env -i HOME="$T" USER="$USER" LOGNAME="$USER" LANG="${LANG:-en_US.UTF-8}" \
+    setsid -f dbus-run-session -- sh -c 'exec env -i DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" "$@"' _ HOME="$T" USER="$USER" LOGNAME="$USER" LANG="${LANG:-en_US.UTF-8}" \
         PATH="/usr/local/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY="$(cat "$PSOCKF")" \
-        XDG_CURRENT_DESKTOP="Hyprland:Obsidian" XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland OB_SLOWMO="${OB_SLOWMO:-1}" AQ_NO_MODIFIERS=1 ${OB_WLDEBUG:+WAYLAND_DEBUG=client} \
+        XDG_CURRENT_DESKTOP="Hyprland:Obsidian" XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland OB_SLOWMO="${OB_SLOWMO:-1}" OB_NECK_TUNE="${OB_NECK_TUNE:-}" OB_SWAP_TUNE="${OB_SWAP_TUNE:-}" AQ_NO_MODIFIERS=1 ${OB_WLDEBUG:+WAYLAND_DEBUG=client} \
         Hyprland --config "$T/.config/hypr/hyprland.lua" > "$BASE/hyprland.log" 2>&1 < /dev/null
     for _ in $(seq 40); do
         new=$(comm -13 <(echo "$before") <(ls "$RT/hypr" 2>/dev/null | sort) | head -1)

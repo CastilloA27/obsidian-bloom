@@ -40,7 +40,7 @@ OB.EFFECTS = {
       apply = function(on) hl.config({ decoration = { dim_inactive = on } }) end },
     { id = "bloom_open", name = "Bloom when windows open", desc = "Windows grow in with a soft spring instead of just fading in.", default = true,
       apply = function(on)
-          if on then hl.animation({ leaf = "windowsIn", enabled = true, speed = 2.5, spring = "bloomSpring", style = "popin 92%" })
+          if on then hl.animation({ leaf = "windowsIn", enabled = true, speed = 2.5, spring = "bloomSpring", style = "popin 60%" })
           else hl.animation({ leaf = "windowsIn", enabled = true, speed = 2.5, bezier = "easeOut", style = "popin 100%" }) end
       end },
     { id = "border_drift", name = "Drifting border light", desc = "The focused window's purple border slowly rotates.", default = true,

@@ -1,0 +1,33 @@
+diff --git a/hyprbars/barDeco.cpp b/hyprbars/barDeco.cpp
+index 8e36dcf..f40d648 100644
+--- a/hyprbars/barDeco.cpp
++++ b/hyprbars/barDeco.cpp
+@@ -665,11 +665,15 @@ void CHyprBar::renderPass(Render::CRenderContext& ctx, PHLMONITOR pMonitor, cons
+     // render title
+     const int  SCALEDTEXTSIZE = std::round(g_pGlobalState->config.barTextSize->value() * pMonitor->m_scale);
+     const auto TITLE          = m_forcedTitle.value_or(PWINDOW->metadata().title());
++    // the title is a cached texture: redraw it when the configured colour changes (day/night)
++    const auto TEXTCOLOR      = g_pGlobalState->config.textColor->value();
+     if (ENABLETITLE &&
+-        (m_szLastTitle != TITLE || m_bWindowSizeChanged || !m_pTextTex || m_pTextTex->m_texID == 0 || m_bTitleColorChanged || m_iLastScaledTextSize != SCALEDTEXTSIZE)) {
++        (m_szLastTitle != TITLE || m_bWindowSizeChanged || !m_pTextTex || m_pTextTex->m_texID == 0 || m_bTitleColorChanged || m_iLastScaledTextSize != SCALEDTEXTSIZE ||
++         m_iLastTextColor != TEXTCOLOR)) {
+         m_szLastTitle = TITLE;
+         renderBarTitle(BARBUF, pMonitor->m_scale);
+         m_iLastScaledTextSize = SCALEDTEXTSIZE;
++        m_iLastTextColor      = TEXTCOLOR;
+     }
+ 
+     if (ROUNDING) {
+diff --git a/hyprbars/barDeco.hpp b/hyprbars/barDeco.hpp
+index 5c9ec8a..34027df 100644
+--- a/hyprbars/barDeco.hpp
++++ b/hyprbars/barDeco.hpp
+@@ -119,6 +119,7 @@ class CHyprBar : public IHyprWindowDecoration {
+ 
+     std::string         m_szLastTitle;
+     int                 m_iLastScaledTextSize = 0;
++    Config::INTEGER     m_iLastTextColor      = -1;
+ 
+     bool                m_bDraggingThis  = false;
+     bool                m_bTouchEv       = false;

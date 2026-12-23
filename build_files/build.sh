@@ -64,6 +64,8 @@ python3 /ctx/dms-patches/dock-liquid.py /usr/share/quickshell/dms
 python3 /ctx/dms-patches/wallpaper-tint.py /usr/share/quickshell/dms
 # Accent changes glide together: one clock for the whole shell (owner 2026-12-17)
 python3 /ctx/dms-patches/accent-glide.py /usr/share/quickshell/dms
+# Popups catch the light like glass: soft top falloff + bright top edge
+python3 /ctx/dms-patches/glass-sheen.py /usr/share/quickshell/dms
 
 ### VM testing of our own images (bcvk ephemeral: boots a bootc image straight from podman storage, rootless, KVM).
 # The release workflow VM-tests every :testing build before it reaches :latest; bcvk needs qemu + virtiofsd on the host.
@@ -131,6 +133,10 @@ if [ "${OB_PLYMOUTH:-0}" = 1 ]; then
     lsinitrd "$IMG.ob" | grep -oE '[^ ]+\.ko(\.[a-z]+)?$' | sort > /tmp/ob-new-modules.txt
     diff -q /tmp/ob-stock-modules.txt /tmp/ob-new-modules.txt || { echo "initramfs module set changed: refusing"; exit 1; }
     lsinitrd -f etc/plymouth/plymouthd.conf "$IMG.ob" | grep '^Theme=obsidian-bloom' >/dev/null || { echo "splash not in initramfs"; exit 1; }  # no -q: pipefail + SIGPIPE
+    # Plymouth's two-step module draws nothing at all if any of these is missing
+    for f in lock entry bullet throbber-0001; do
+        lsinitrd "$IMG.ob" | grep "themes/obsidian-bloom/$f.png" >/dev/null || { echo "splash: $f.png not in initramfs"; exit 1; }
+    done
     mv -f "$IMG.ob" "$IMG"; chmod 0600 "$IMG"
     mkdir -p /usr/share/obsidian-bloom && cp /tmp/ob-stock-modules.txt /usr/share/obsidian-bloom/initramfs-stock-modules.txt
 fi

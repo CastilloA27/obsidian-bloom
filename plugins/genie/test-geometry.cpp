@@ -27,7 +27,7 @@ int main() {
         for (double v : {0.0, 0.5, 1.0}) {
             const auto P = point(WIN, BULGE, u, v, 1);
             expect("t1 on bulge y", std::abs(P.y - BULGE.y) < 0.01);
-            expect("t1 within bulge x", P.x >= BULGE.x - TARGET_WIDTH / 2 - 0.01 && P.x <= BULGE.x + TARGET_WIDTH / 2 + 0.01);
+            expect("t1 within bulge x", P.x >= BULGE.x - STune{}.tipWidth / 2 - 0.01 && P.x <= BULGE.x + STune{}.tipWidth / 2 + 0.01);
         }
 
     // Mid-way: the bottom edge is narrower than the top edge (the funnel), and nothing goes past the bulge
@@ -55,12 +55,31 @@ int main() {
     {
         const auto E = extents(WIN, BULGE);
         expect("extents window", E.x <= WIN.x && E.y <= WIN.y && E.x + E.w >= WIN.x + WIN.w);
-        expect("extents bulge", E.y + E.h >= BULGE.y && E.x <= BULGE.x - TARGET_WIDTH / 2);
+        expect("extents bulge", E.y + E.h >= BULGE.y && E.x <= BULGE.x - STune{}.tipWidth / 2);
     }
 
     expect("alpha", alpha(0) == 1.0 && alpha(1) < 0.001 && alpha(0.5) == 1.0);
     expect("usable", usable(WIN, BULGE) && !usable(CBox{0, 1075, 100, 5}, BULGE));
     expect("ease ends", std::abs(easeInOut(0)) < 1e-9 && std::abs(easeInOut(1) - 1) < 1e-9);
+
+    // Restore spring: starts in the bulge, overshoots a little, ends exactly at rest
+    {
+        double lowest = 1;
+        for (int i = 0; i <= 200; ++i)
+            lowest = std::min(lowest, springDown(i / 200.0, STune{}.damping));
+        expect("spring start", std::abs(springDown(0, 0.72) - 1) < 1e-9);
+        expect("spring end", springDown(1, 0.72) == 0.0 && std::abs(springDown(0.999, 0.72)) < 0.006);
+        expect("spring overshoot small", lowest < -0.01 && lowest > -0.2);
+        expect("critically damped never overshoots", springDown(0.6, 1.0) > -1e-6);
+        const auto E = extents(WIN, BULGE);
+        for (double u : {0.0, 0.5, 1.0})
+            expect("overshoot stays in extents", point(WIN, BULGE, u, 1, -0.2).y <= E.y + E.h);
+    }
+    // Reversing half-way continues from the same shape
+    for (double t : {0.1, 0.5, 0.9}) {
+        expect("inverse ease", std::abs(easeInOut(inverseEase(t)) - t) < 1e-4);
+        expect("inverse spring", std::abs(springDown(inverseSpring(t, 0.72), 0.72) - t) < 0.02);
+    }
 
     if (fails) {
         std::printf("%d genie geometry checks failed\n", fails);

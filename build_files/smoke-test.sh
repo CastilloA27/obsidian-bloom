@@ -243,7 +243,9 @@ assert p["obNowPlaying"]["enabled"] is True
 assert any(w["widgetType"] == "obNowPlaying" for w in s["lockScreenWidgetInstances"]) and s["lockDateFormat"]
 ss = json.load(open(h + "/.local/state/dms/session.json"))["desktopWidgetInstancePositions"]
 assert "lock_nowplaying" in ss and "lock_clock" in ss and "dw_x" in ss, ss
-assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "9"
+assert open(h + "/.local/state/obsidian-bloom/dms-defaults-version").read().strip() == "11"
+assert s["motionEffect"] == 3 and s["springBounce"] == 2 and s["popoutAnimationDuration"] == 420
+assert s["blurEnabled"] is True and s["popupTransparency"] == 0.72
 assert "plugin_obWallpaper" in ids and p["obWallpaper"]["enabled"], ids
 assert "plugin_obFirewall" in ids and "plugin_obEffects" in ids and p["obFirewall"]["enabled"] and p["obEffects"]["enabled"], ids
 assert s["soundLogin"] is True and s["soundVolumeChanged"] is False

@@ -29,17 +29,61 @@ local function genie()
     return hl.plugin.genie and read_state("gamemode", "off") ~= "on" and hl.plugin.genie or nil
 end
 
+-- The bulge (obBulge plugin) watches this file: it reaches for the window, swallows it and settles, in step
+-- with the warp. Line: "<min|restore> <monitor> <ms> <counter>" (the counter makes every line a change).
+local gulps = 0
+local function gulp(kind, w, ms)
+    gulps = gulps + 1
+    local mon = w.monitor and w.monitor.name or "?"
+    write_state("genie", string.format("%s %s %d %d", kind, mon, math.floor(ms), gulps))
+end
+local function genie_ms(g, kind) return g.duration and g.duration(kind) or (kind == "restore" and 300 or 320) end
+
 local function hide(w)
     pcall(function() hl.dispatch(hl.dsp.window.move({ workspace = MIN_WS, follow = false, window = w })) end)
 end
 
+-- Windows still pouring into the bulge (address -> token). Choosing one again before it's gone brings it back.
+local pouring, pour_n, quiet_focus = {}, 0, false
+
+-- Give the focus to the most recently used other visible window as the pour starts. Without this the pouring
+-- window stays the active one, and clicking it in the dock again would be "already active": no event, no rescue.
+local function focus_next(w)
+    local best
+    for _, x in ipairs(hl.get_windows() or {}) do
+        local ws = x.workspace
+        if x.address ~= w.address and x.mapped and x.class ~= "" and ws and not ws.special and not pouring[x.address]
+            and ws.monitor and ws.monitor.active_workspace and ws.monitor.active_workspace.id == ws.id
+            and (not best or (x.focus_history_id or 99) < (best.focus_history_id or 99)) then best = x end
+    end
+    if not best then return end
+    quiet_focus = true   -- focus only: raising it now would cover the animation
+    pcall(function() hl.dispatch(hl.dsp.focus({ window = best })) end)
+    quiet_focus = false
+end
+
 -- One path for every minimize: app/dock requests (window.minimize) and the title-bar button
+local just_minimized = false
 function OB.minimize(w)
+    -- a double-click on the button must not also take the window that got the focus next
+    if not w and just_minimized then return end
     w = w or hl.get_active_window()
-    if not w then return end
+    if not w or pouring[w.address] then return end
     local g = genie()
     if g and g.minimize(w) then
-        hl.timer(function() hide(w) end, { timeout = 330, type = "oneshot" })
+        local ms, addr = genie_ms(g, "minimize"), w.address
+        pour_n = pour_n + 1
+        local token = pour_n
+        pouring[addr] = token
+        just_minimized = true
+        hl.timer(function() just_minimized = false end, { timeout = 250, type = "oneshot" })
+        gulp("min", w, ms)
+        focus_next(w)
+        hl.timer(function()
+            if pouring[addr] ~= token then return end   -- brought back meanwhile
+            pouring[addr] = nil
+            hide(w)
+        end, { timeout = math.floor(ms) + 10, type = "oneshot" })
     else
         hide(w)
     end
@@ -53,13 +97,17 @@ end)
 hl.on("window.active", function(w)
     if not w then return end
     local ws = w.workspace
-    if ws and ws.special and ws.name == MIN_WS then
+    if pouring[w.address] then   -- chosen again mid-pour: turn the animation around
+        pouring[w.address] = nil
         local g = genie()
-        if g then g.restore(w) end -- starts the reverse warp before the window reappears
+        if g and g.restore(w) then gulp("restore", w, genie_ms(g, "restore")) end
+    elseif ws and ws.special and ws.name == MIN_WS then
+        local g = genie()
+        if g and g.restore(w) then gulp("restore", w, genie_ms(g, "restore")) end -- starts the reverse warp before the window reappears
         hl.dispatch(hl.dsp.window.move({ workspace = hl.get_active_workspace(), follow = true, window = w }))
     end
     -- Floating desktop: the clicked/focused window comes to the front
-    hl.dispatch(hl.dsp.window.bring_to_top())
+    if not quiet_focus then hl.dispatch(hl.dsp.window.bring_to_top()) end
 end)
 
 ------------------------------------------------------------------

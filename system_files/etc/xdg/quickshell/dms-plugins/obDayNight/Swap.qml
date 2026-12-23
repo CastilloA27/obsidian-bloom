@@ -23,11 +23,18 @@ PluginComponent {
     property real radius: 0
     property int captured: 0
     property bool applied: false
-    readonly property int duration: 1200
+    // Shape of the reveal: "<ms> <soft edge px> <ring 0-1> <wave|horizon|fade>".
+    // horizon: the new look rises from below for day and sinks from above for night, across all monitors.
+    // OB_SWAP_TUNE / OB_SLOWMO are for test sessions only (comparing variants, recording frame by frame).
+    readonly property var tune: (Quickshell.env("OB_SWAP_TUNE") || "1300 260 0.6 horizon").split(" ")
+    readonly property real slow: Math.max(1, Number(Quickshell.env("OB_SLOWMO")) || 1)
+    readonly property int duration: Number(tune[0]) * slow
+    readonly property real ringStrength: Number(tune[2])
+    readonly property string shape: tune[3]
     readonly property int hold: 220       // after DMS has flipped: let GTK apps and kitty repaint too
     readonly property bool wantLight: mode === "day"
     property bool waitingTheme: false
-    readonly property real soft: 160
+    readonly property real soft: Number(tune[1])
     readonly property color ring: mode === "day" ? Qt.lighter(Theme.primary, 1.5) : Theme.primary   // follows the song colour too
     readonly property real maxR: {
         let m = 0;
@@ -36,6 +43,20 @@ PluginComponent {
                 m = Math.max(m, Math.hypot(x - ox, y - oy));
         }
         return m + soft;
+    }
+    property real minR: 0   // where the wave starts: 0 at the cursor, or just short of the screens for the horizon
+    readonly property real progress: Math.max(0, Math.min(1, (radius - minR) / Math.max(1, maxR - minR)))
+
+    function placeHorizon() {
+        const far = 3000;
+        let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+        for (const s of Quickshell.screens) {
+            l = Math.min(l, s.x); r = Math.max(r, s.x + s.width);
+            t = Math.min(t, s.y); b = Math.max(b, s.y + s.height);
+        }
+        root.ox = (l + r) / 2;
+        root.oy = root.mode === "day" ? b + far : t - far;
+        root.minR = far;
     }
 
     function apply() {
@@ -89,7 +110,10 @@ PluginComponent {
             root.mode = mode === "day" ? "day" : "night";
             root.ox = Number(x) || 0;
             root.oy = Number(y) || 0;
-            root.radius = 0;
+            root.minR = 0;
+            if (root.shape === "horizon")
+                root.placeHorizon();
+            root.radius = root.minR;
             root.captured = 0;
             root.applied = false;
             root.active = true;
@@ -102,10 +126,10 @@ PluginComponent {
     // If a capture never arrives (e.g. a monitor asleep), swap anyway after 600 ms.
     Timer { id: captureTimeout; interval: 600; onTriggered: if (root.active) root.apply() }
     Timer { id: holdTimer; interval: root.hold; onTriggered: wave.start() }
-    Timer { id: safety; interval: 5000; onTriggered: root.finish() }  // never leave a frozen frame up
+    Timer { id: safety; interval: 5000 * root.slow; onTriggered: root.finish() }  // never leave a frozen frame up
     NumberAnimation {
         id: wave
-        target: root; property: "radius"; from: 0; to: root.maxR
+        target: root; property: "radius"; from: root.minR; to: root.maxR
         duration: root.duration; easing.type: Easing.InOutCubic
         onFinished: root.finish()
     }
@@ -169,7 +193,8 @@ PluginComponent {
             MultiEffect {
                 anchors.fill: parent
                 source: frozen
-                maskEnabled: true
+                maskEnabled: root.shape !== "fade"
+                opacity: root.shape === "fade" ? 1 - root.progress : 1
                 maskSource: hole
                 maskThresholdMin: 0.5
                 maskSpreadAtMin: 1.0
@@ -180,8 +205,8 @@ PluginComponent {
             Shape {
                 anchors.fill: parent
                 preferredRendererType: Shape.CurveRenderer
-                visible: root.radius > 1 && root.radius < root.maxR
-                opacity: Math.max(0, 1 - root.radius / root.maxR) * 0.9
+                visible: root.ringStrength > 0 && root.shape !== "fade" && root.radius > root.minR + 1 && root.radius < root.maxR
+                opacity: (1 - root.progress) * root.ringStrength
                 layer.enabled: true
                 layer.effect: MultiEffect { blurEnabled: true; blur: 0.6; blurMax: 24; brightness: 0.1 }
                 ShapePath {

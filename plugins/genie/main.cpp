@@ -7,6 +7,8 @@
 // Lua (from glue.lua):
 //   hl.plugin.genie.minimize(window_or_address) -> true if the animation started
 //   hl.plugin.genie.restore(window_or_address)  -> true if the animation started
+//   hl.plugin.genie.duration("minimize"|"restore") -> ms, so the glue hides the window at the right moment
+//   hl.plugin.genie.tune({ minimizeMs = 420, ... }) -> change the motion live (motion picker)
 // The glue moves the window to/from the hidden workspace; this plugin only draws.
 
 #include <hyprland/src/Compositor.hpp>
@@ -33,10 +35,8 @@
 
 inline HANDLE PHANDLE = nullptr;
 
-// Spec motion table: minimize ~320 ms, restore 300 ms (approved prototype values, motion.json)
-constexpr double MINIMIZE_MS = 320.0;
-constexpr double RESTORE_MS  = 300.0;
-// After a minimize finishes, keep drawing nothing until the glue has hidden the window
+static GenieGeometry::STune g_tune;
+// After a minimize finishes, keep drawing nothing until the window is hidden and faded out
 constexpr double HOLD_MS = 700.0;
 
 namespace Render {
@@ -57,8 +57,15 @@ namespace Render {
             const CBox     BOX    = PWINDOW->getFullWindowBoundingBox();
             const Vector2D TARGET = PMONITOR->m_position + Vector2D{PMONITOR->m_size.x / 2.0, PMONITOR->m_size.y};
             m_targetRel           = TARGET - BOX.pos();
-            m_minimizing          = minimizing;
-            m_start               = std::chrono::steady_clock::now();
+            // Reversed half-way (minimize clicked again, or restored early): carry on from the current shape
+            double begin = 0.0;
+            if (m_active && m_minimizing != minimizing) {
+                const double NOW = std::clamp(warp(), 0.0, 1.0);
+                begin            = minimizing ? GenieGeometry::inverseEase(NOW) : GenieGeometry::inverseSpring(NOW, g_tune.damping);
+            }
+            m_minimizing = minimizing;
+            m_start      = std::chrono::steady_clock::now() -
+                std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double, std::milli>(begin * durationMs()));
             m_active              = GenieGeometry::usable(BOX, TARGET);
         }
 
@@ -70,12 +77,16 @@ namespace Render {
             return m_active;
         }
 
-        // Warp amount for "now": 0 = normal window, 1 = fully inside the bulge
+        double durationMs() const {
+            return (m_minimizing ? g_tune.minimizeMs : g_tune.restoreMs) * g_tune.slow;
+        }
+
+        // Warp amount for "now": 0 = normal window, 1 = fully inside the bulge, < 0 = restore overshoot
         double warp() const {
             const double MS = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_start).count();
             if (m_minimizing)
-                return GenieGeometry::easeInOut(MS / MINIMIZE_MS);
-            return 1.0 - GenieGeometry::easeInOut(MS / RESTORE_MS);
+                return GenieGeometry::easeInOut(MS / durationMs());
+            return GenieGeometry::springDown(MS / durationMs(), g_tune.damping);
         }
 
         // Called every tick; returns false once finished (Hyprland then drops the transformer)
@@ -89,7 +100,9 @@ namespace Render {
             }
             const double MS = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_start).count();
             g_pHyprRenderer->damageWindow(PWINDOW, true);
-            const bool DONE = m_minimizing ? MS > MINIMIZE_MS + HOLD_MS || (MS > MINIMIZE_MS && !(PWINDOW->m_workspace && PWINDOW->m_workspace->visible())) : MS > RESTORE_MS;
+            // After a minimize keep drawing nothing for HOLD_MS even once the glue has moved the window away: Hyprland
+            // fades it out with its workspace, which flashed a ghost of the window at its old place.
+            const bool DONE = MS > durationMs() + (m_minimizing ? HOLD_MS : 0.0);
             if (DONE) {
                 m_active = false;
                 g_pHyprRenderer->damageWindow(PWINDOW, true); // last frame at the normal size
@@ -117,7 +130,7 @@ namespace Render {
             if (!OUT)
                 return {.framebuffer = in.framebuffer, .box = in.box, .success = false};
 
-            const CBox     OUTPUTBOX      = GenieGeometry::extents(BOX, TARGET).scale(SCALE);
+            const CBox     OUTPUTBOX      = GenieGeometry::extents(BOX, TARGET, g_tune).scale(SCALE);
             const CBox     LOCALOUTPUTBOX = OUTPUTBOX.copy().translate(-OUTPUTCANVAS.pos());
             const Vector2D TEXSIZE        = in.framebuffer->getTexture()->m_size;
             if (OUTPUTBOX.empty() || TEXSIZE.x <= 0 || TEXSIZE.y <= 0)
@@ -129,7 +142,7 @@ namespace Render {
             const auto vert = [&](int cx, int cy) -> SMeshRenderVertex {
                 const double   U   = double(cx) / GenieGeometry::COLS;
                 const double   V   = double(cy) / GenieGeometry::ROWS;
-                const Vector2D POS = GenieGeometry::point(BOX, TARGET, U, V, T) * SCALE;
+                const Vector2D POS = GenieGeometry::point(BOX, TARGET, U, V, T, g_tune) * SCALE;
                 const Vector2D TEX = Vector2D{BOX.x + U * BOX.w, BOX.y + V * BOX.h} * SCALE - in.box.pos();
                 return {
                     .x = float((POS.x - OUTPUTBOX.x) / OUTPUTBOX.w),
@@ -180,7 +193,7 @@ namespace Render {
         virtual CBox transformedExtents(const CBox& currentBox) const {
             if (!m_active)
                 return currentBox;
-            return GenieGeometry::extents(currentBox, currentBox.pos() + m_targetRel);
+            return GenieGeometry::extents(currentBox, currentBox.pos() + m_targetRel, g_tune);
         }
         virtual CBox sourceBoxForOutput(const CBox& outputBox, const CBox& inputBox) const {
             return inputBox; // every output pixel can sample anywhere in the window
@@ -257,6 +270,33 @@ static int luaRestore(lua_State* L) {
     return startGenie(L, false);
 }
 
+static int luaDuration(lua_State* L) {
+    const bool RESTORE = std::string{luaL_optstring(L, 1, "minimize")} == "restore";
+    lua_pushnumber(L, (RESTORE ? g_tune.restoreMs : g_tune.minimizeMs) * g_tune.slow);
+    return 1;
+}
+static int luaTune(lua_State* L) {
+    luaL_checktype(L, 1, LUA_TTABLE);
+    const auto num = [L](const char* key, double& out, double lo, double hi) {
+        lua_getfield(L, 1, key);
+        if (lua_isnumber(L, -1))
+            out = std::clamp(double(lua_tonumber(L, -1)), lo, hi);
+        lua_pop(L, 1);
+    };
+    num("minimizeMs", g_tune.minimizeMs, 80, 3000);
+    num("restoreMs", g_tune.restoreMs, 80, 3000);
+    num("tipWidth", g_tune.tipWidth, 8, 400);
+    num("squeezeEnd", g_tune.squeezeEnd, 0.05, 1);
+    num("slideStart", g_tune.slideStart, 0, 0.9);
+    num("pinch", g_tune.pinch, 0.5, 5);
+    num("damping", g_tune.damping, 0.3, 1);
+    num("sag", g_tune.sag, 0, 120);
+    num("drip", g_tune.drip, 0, 300);
+    num("tail", g_tune.tail, 0, 1);
+    num("slow", g_tune.slow, 1, 50);
+    return 0;
+}
+
 APICALL EXPORT std::string PLUGIN_API_VERSION() {
     return HYPRLAND_API_VERSION;
 }
@@ -269,8 +309,10 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     }
     HyprlandAPI::addLuaFunction(PHANDLE, "genie", "minimize", luaMinimize);
     HyprlandAPI::addLuaFunction(PHANDLE, "genie", "restore", luaRestore);
+    HyprlandAPI::addLuaFunction(PHANDLE, "genie", "duration", luaDuration);
+    HyprlandAPI::addLuaFunction(PHANDLE, "genie", "tune", luaTune);
     g_tickListener = Event::bus()->m_events.tick.listen([] { tickAll(); });
-    return {"genie", "Genie minimize/restore into the dock bulge (Obsidian Bloom)", "Obsidian Bloom", "0.1"};
+    return {"genie", "Genie minimize/restore into the dock bulge (Obsidian Bloom)", "Obsidian Bloom", "0.2"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {

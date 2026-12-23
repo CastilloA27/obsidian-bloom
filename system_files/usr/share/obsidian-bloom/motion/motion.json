@@ -9,15 +9,15 @@
     "notif-in": 280,
     "notif-out": 200,
     "win-open": 250,
-    "win-close": 180,
-    "min": 320,
-    "restore": 300,
+    "win-close": 240,
+    "min": 520,
+    "restore": 640,
     "focus": 300,
     "idle": 7000,
     "launcher": 300,
-    "cc": 260,
+    "cc": 420,
     "snap": 120,
-    "daynight": 1500
+    "daynight": 1300
   },
   "springs": {
     "_comment": "Picked by the owner with the motion picker. response = seconds, damping = fraction (1 = no overshoot).",

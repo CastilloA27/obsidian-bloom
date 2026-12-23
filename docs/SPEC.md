@@ -142,7 +142,7 @@ Wallpaper drives accents too: DMS's wallpaper color extraction may shift accent-
 
 | Surface | Night | Day |
 | --- | --- | --- |
-| Blur style | Hyprland kawase blur, size 8, passes 3, vibrancy 0.2 | Hyprland acrylic blur (lens edge, light refraction) |
+| Blur style | Hyprland kawase blur, size 8, passes 3, vibrancy 0.2 | Same kawase blur (approved 2026-12-22; Hyprland "acrylic" is a clear sheet that leaves text behind it sharp) |
 | Panel edge | 1 px hairline + faint top highlight | Brighter specular top edge |
 | Focused window | 2 px gradient border accent to accent-2, plus a purple colored shadow (range ~40 px) as the "lit from within" glow | Lavender border, soft lavender haze shadow |
 | Unfocused windows | Dimmed slightly (dim_inactive ~0.12), neutral shadow | Same, lighter |
