@@ -60,6 +60,8 @@ s = s[:a] + f'hl.on("hyprland.start", function()\n    hl.exec_cmd("{pre}dms run 
 import glob, os
 repo_share = os.path.dirname(os.path.dirname(src))            # …/system_files/usr/share/obsidian-bloom
 s = s.replace('"/usr/share/obsidian-bloom/', '"' + repo_share + '/')
+if os.environ.get("OB_HYPRBARS_SO"):   # same for hyprbars
+    s = s.replace("/usr/lib64/hyprland/plugins/hyprbars.so", os.environ["OB_HYPRBARS_SO"])
 if os.environ.get("OB_GENIE_SO"):   # a locally built genie plugin instead of the image's
     s = s.replace("/usr/lib64/hyprland/plugins/genie.so", os.environ["OB_GENIE_SO"])
 s += '\nhl.config({ misc = { disable_watchdog_warning = true } })   -- the test runs Hyprland without start-hyprland\n'

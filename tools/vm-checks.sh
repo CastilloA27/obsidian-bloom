@@ -63,6 +63,8 @@ input move $(q 'hyprctl activewindow -j | jq -r "[.at[0]+.size[0]-250, .at[1]+10
 want "Dolphin is dark at night" "$LIGHT" dark
 W=8 input key super+shift+d; shot 09-day
 want "the open Dolphin turns light with the day" "$LIGHT" light
+TITLE='g=$(hyprctl activewindow -j | jq -r "\"\(.at[0]+14),\(.at[1]-24) 100x18\""); grim -g "$g" -t ppm - | python3 -c "import sys; d=sys.stdin.buffer.read()[-5400:]; print(\"readable\" if max(d)-min(d) > 100 else \"blank\")"'
+want "window title readable in day mode" "$TITLE" readable
 want "Super+Shift+D switches to day" 'cat ~/.local/state/obsidian-bloom/mode' day
 W=8 input key super+shift+d
 want "and back to night" 'cat ~/.local/state/obsidian-bloom/mode' night

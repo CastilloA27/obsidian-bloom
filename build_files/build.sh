@@ -133,6 +133,10 @@ if [ "${OB_PLYMOUTH:-0}" = 1 ]; then
     lsinitrd "$IMG.ob" | grep -oE '[^ ]+\.ko(\.[a-z]+)?$' | sort > /tmp/ob-new-modules.txt
     diff -q /tmp/ob-stock-modules.txt /tmp/ob-new-modules.txt || { echo "initramfs module set changed: refusing"; exit 1; }
     lsinitrd -f etc/plymouth/plymouthd.conf "$IMG.ob" | grep '^Theme=obsidian-bloom' >/dev/null || { echo "splash not in initramfs"; exit 1; }  # no -q: pipefail + SIGPIPE
+    # Plymouth's two-step module draws nothing at all if any of these is missing
+    for f in lock entry bullet throbber-0001; do
+        lsinitrd "$IMG.ob" | grep "themes/obsidian-bloom/$f.png" >/dev/null || { echo "splash: $f.png not in initramfs"; exit 1; }
+    done
     mv -f "$IMG.ob" "$IMG"; chmod 0600 "$IMG"
     mkdir -p /usr/share/obsidian-bloom && cp /tmp/ob-stock-modules.txt /usr/share/obsidian-bloom/initramfs-stock-modules.txt
 fi

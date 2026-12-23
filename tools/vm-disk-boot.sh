@@ -54,5 +54,9 @@ vm 'bootc status 2>/dev/null | head -5; plymouth-set-default-theme; cat /proc/cm
 vm 'journalctl -b --no-pager -o short-monotonic' >"$OUT/journal.txt"
 grep -iE "plymouth|dracut.*(error|fail)" "$OUT/journal.txt" | head -20
 wait %2 2>/dev/null
+if grep -qx obsidian-bloom "$OUT/state.txt"; then   # the splash must really draw, not leave a black screen
+  n=$("$(dirname "$0")/count-splash-frames.sh" "$OUT/frames")
+  [ "$n" -ge 5 ] && ok "boot splash plays ($n different frames)" || bad "boot splash plays ($n different frames)"
+fi
 echo; [ $fails = 0 ] && echo "DISK BOOT PASSED: $IMG" || echo "DISK BOOT FAILED ($fails): $IMG"
 exit $((fails > 0))
