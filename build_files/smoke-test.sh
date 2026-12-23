@@ -95,6 +95,14 @@ command -v qemu-system-x86_64 >/dev/null && [ -x /usr/libexec/virtiofsd ] && com
 # 9. Games shelf plugin: manifest parses, helper runs and returns a JSON list
 GS=/etc/xdg/quickshell/dms-plugins/obGamesShelf
 python3 -c "import json;d=json.load(open('$GS/plugin.json'));assert d['type']=='launcher'" 2>/dev/null && [ -f $GS/GamesShelf.qml ] && pass "games shelf plugin" || fail "games shelf plugin broken"
+python3 - <<'PY' && pass "game covers are used from local storage" || fail "game covers broken"
+import json, os, subprocess, tempfile
+h = tempfile.mkdtemp(); a = f"{h}/.local/share/Steam/steamapps"; c = f"{h}/.local/share/obsidian-bloom/covers"
+os.makedirs(a); os.makedirs(c); open(f"{c}/steam-5", "w").close()
+open(f"{a}/appmanifest_5.acf", "w").write('"appid" "5"\n"name" "Test"')
+o = json.loads(subprocess.check_output(["/usr/libexec/obsidian-bloom/list-games"], env={"HOME": h, "PATH": "/usr/bin"}))
+assert o[0]["image"] == f"file://{c}/steam-5" and "cover" not in o[0], o
+PY
 DI=/etc/xdg/quickshell/dms-plugins/obDesktopIcons
 python3 -c "import json;d=json.load(open('$DI/plugin.json'));assert d['type']=='desktop'" 2>/dev/null && [ -f $DI/DesktopIcons.qml ] && pass "desktop icons plugin" || fail "desktop icons plugin broken"
 BG=/etc/xdg/quickshell/dms-plugins/obBulge

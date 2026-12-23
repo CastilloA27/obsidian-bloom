@@ -32,7 +32,9 @@ import Quickshell.Io
 Singleton {
     id: root
 
+    readonly property string dir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/obsidian-bloom/"
     property string state: "idle"
+    property string kind: "sprint"
     property real ends: 0
     property real pausedLeft: 0
     property real total: 0
@@ -47,7 +49,7 @@ Singleton {
     readonly property string label: {
         const h = Math.floor(left / 3600), m = Math.floor(left / 60) % 60, s = left % 60;
         const pad = v => String(v).padStart(2, "0");
-        return h > 0 ? h + ":" + pad(m) + ":" + pad(s) : m + ":" + pad(s);
+        return (kind === "break" ? "Break " : "") + (h > 0 ? h + ":" + pad(m) + ":" + pad(s) : m + ":" + pad(s));
     }
 
     function call(code) {
@@ -55,7 +57,7 @@ Singleton {
     }
 
     FileView {
-        path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/obsidian-bloom/focus.json"
+        path: root.dir + "focus.json"
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
@@ -66,8 +68,36 @@ Singleton {
                 root.ends = d.ends || 0;
                 root.pausedLeft = d.left || 0;
                 root.total = d.total || 0;
+                root.kind = d.kind || "sprint";
                 root.state = d.state || "idle";
             } catch (e) {}
+        }
+    }
+    // The owner's college tracker ("Charge to 110" app) starts and stops the timer by writing
+    // {"id","at":<epoch ms>,"cmd":"start|pause|stop","minutes","rest"} here. Only these commands, only numbers, only fresh ones.
+    property string lastRequest: ""
+    FileView {
+        path: root.dir + "focus-request.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            let r;
+            try {
+                r = JSON.parse(text());
+            } catch (e) {
+                return;
+            }
+            if (!r || typeof r.id !== "string" || r.id === root.lastRequest || !(Math.abs(Date.now() - r.at) < 15000))
+                return;
+            root.lastRequest = r.id;
+            const num = (v, max) => Math.max(0, Math.min(max, Number(v) || 0));
+            if (r.cmd === "start" && num(r.minutes, 360) > 0)
+                root.call("OB.focus_start(" + num(r.minutes, 360) + "," + num(r.rest, 60) + ")");
+            else if (r.cmd === "pause")
+                root.call("OB.focus_pause()");
+            else if (r.cmd === "stop")
+                root.call("OB.focus_stop()");
         }
     }
     Timer {
@@ -132,6 +162,7 @@ patch("Modules/DIsland/Activities/HomeCompact.qml", [
                 }
                 SequentialAnimation {
                     running: group.isObFocus && ObFocusTimer.done
+                    onRunningChanged: if (!running) obRing.scale = 1  // a break can follow mid-beat
                     loops: 4
                     NumberAnimation { target: obRing; property: "scale"; to: 1.25; duration: 420; easing.type: Easing.OutCubic }
                     NumberAnimation { target: obRing; property: "scale"; to: 1; duration: 620; easing.type: Easing.InOutSine }
@@ -141,7 +172,7 @@ patch("Modules/DIsland/Activities/HomeCompact.qml", [
             NumericText {
                 visible: group.isObFocus && !ObFocusTimer.done
                 text: group.vertical ? Math.ceil(ObFocusTimer.left / 60) : ObFocusTimer.label
-                reserveText: group.vertical ? "00" : (ObFocusTimer.left >= 3600 ? "0:00:00" : "00:00")
+                reserveText: group.vertical ? "00" : (ObFocusTimer.kind === "break" ? "Break " : "") + (ObFocusTimer.left >= 3600 ? "0:00:00" : "00:00")
                 color: ObFocusTimer.paused ? Theme.surfaceTextMedium : Theme.surfaceText
                 font.pixelSize: root.textSize
             }

@@ -120,6 +120,14 @@ sleep 15
 want "the end turns Study Mode off again" "${SM%;*}" $'off\nfalse'
 sleep 8
 want "the timer goes back to idle" 'jq -r .state ~/.local/state/obsidian-bloom/focus.json' idle
+# The college tracker runs the timer by writing a request file; sprints of 5 min or more are logged for it to import
+RQ='D=~/.local/state/obsidian-bloom; printf "{\"id\":\"%s\",\"at\":%s,%s}"'
+q "$RQ vm1 \$(date +%s%3N) '\"cmd\":\"start\",\"minutes\":25,\"rest\":5' > \$D/focus-request.json" >/dev/null; sleep 2
+want "the tracker can start the timer" 'jq -c "[.state,.total,.rest]" ~/.local/state/obsidian-bloom/focus.json' '["running",1500,300]'
+q "hyprctl eval 'OB._t = os.time; os.time = function(x) return x and OB._t(x) or OB._t() + 720 end'" >/dev/null
+q "$RQ vm2 \$(date +%s%3N) '\"cmd\":\"stop\"' > \$D/focus-request.json" >/dev/null; sleep 2
+want "a sprint stopped after 12 min is logged once" 'jq -c "[.k,.m]" ~/.local/state/obsidian-bloom/focus-log.jsonl' '["sprint",12]'
+q "hyprctl eval 'os.time = OB._t'" >/dev/null
 
 # A click without moving the mouse, right after minimizing the window under it, belongs to the window now visible there
 as tester@127.0.0.1 'cat >/tmp/probe.py' <"${HERE:-$(dirname "$0")}/vm-click-probe.py"

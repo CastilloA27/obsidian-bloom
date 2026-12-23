@@ -65,9 +65,17 @@ QtObject {
 
     signal itemsChanged
 
-    // Fresh scan in the background; writes the cache, then asks the launcher to refresh
+    // Fresh scan in the background; writes the cache, then asks the launcher to refresh. The first pass is quick; the
+    // second also downloads cover art that isn't stored yet.
+    property string pass: "--refresh"
     property Process scan: Process {
-        command: ["sh", "-c", "mkdir -p \"$(dirname \"$1\")\" && /usr/libexec/obsidian-bloom/list-games --refresh | tee \"$1.tmp\" && mv \"$1.tmp\" \"$1\"", "sh", root.cachePath]
+        command: ["sh", "-c", "mkdir -p \"$(dirname \"$1\")\" && /usr/libexec/obsidian-bloom/list-games $2 | tee \"$1.tmp\" && mv \"$1.tmp\" \"$1\"", "sh", root.cachePath, root.pass]
+        onExited: {
+            const again = root.pass === "--refresh";
+            root.pass = again ? "--covers" : "--refresh";
+            if (again)
+                Qt.callLater(() => root.scan.running = true);
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 let fresh;
