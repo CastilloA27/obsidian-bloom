@@ -36,6 +36,7 @@ RUN useradd -M -u 1000 -d /var/home/tester -s /usr/bin/bash tester && echo teste
     printf '#!/bin/sh\\n' >/usr/bin/bazzite-steam && rm -f /etc/xdg/autostart/*steam* && \\
     systemctl mask greenboot-healthcheck.service bazzite-hardware-setup.service
 L
+podman rmi -f localhost/ob-vm >/dev/null 2>&1   # the last run's test layer; otherwise every run leaves 14 GB of dangling image
 podman build -q --pull=newer -t localhost/ob-vm "$OUT/layer" >/dev/null || { echo "could not build the test layer"; exit 1; }
 
 podman stop -t 3 obvm >/dev/null 2>&1
