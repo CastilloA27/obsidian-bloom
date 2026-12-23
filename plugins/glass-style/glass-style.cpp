@@ -25,6 +25,7 @@
 #include <QStyleOption>
 #include <QStylePlugin>
 #include <QTimer>
+#include <QToolBar>
 
 namespace {
 bool dark(const QPalette &p) { return p.color(QPalette::Window).lightnessF() < 0.5; }
@@ -74,6 +75,8 @@ public:
             if (main) {
                 p.setCompositionMode(QPainter::CompositionMode_Source);
                 p.fillRect(w->rect(), withAlpha(w->palette().color(QPalette::Window), dark(w->palette()) ? 0.55 : 0.62));
+                p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+                band(&p, w);
             } else {
                 card(&p, w);
                 return true;
@@ -170,13 +173,42 @@ private:
             || (area->parentWidget() && area->parentWidget()->inherits("KItemListContainer"));
     }
 
+    // The toolbar sits on a lighter frosted strip with a hairline under it.
+    static void band(QPainter *p, const QWidget *w) {
+        int bottom = 0;
+        for (auto *t : w->findChildren<QToolBar *>(Qt::FindDirectChildrenOnly))
+            if (t->isVisible() && t->orientation() == Qt::Horizontal && t->y() < 80)
+                bottom = qMax(bottom, t->geometry().bottom() + 1);
+        if (!bottom)
+            return;
+        const bool d = dark(w->palette());
+        QLinearGradient g(0, 0, 0, bottom);
+        g.setColorAt(0, withAlpha(Qt::white, d ? 0.075 : 0.50));
+        g.setColorAt(1, withAlpha(Qt::white, d ? 0.025 : 0.20));
+        p->fillRect(0, 0, w->width(), bottom, g);
+        p->fillRect(0, bottom - 1, w->width(), 1, withAlpha(d ? Qt::white : w->palette().color(QPalette::Text), 0.10));
+    }
+
     static void card(QPainter *p, const QWidget *w) {
         const bool d = dark(w->palette());
+        const QColor accent = w->palette().color(QPalette::Active, QPalette::Highlight);
         p->setRenderHint(QPainter::Antialiasing);
-        const QRectF r = QRectF(w->rect()).adjusted(kGap + 0.5, 0.5, -0.5, -kGap - 0.5);
-        p->setBrush(withAlpha(Qt::white, d ? 0.06 : 0.45));
-        p->setPen(withAlpha(Qt::white, d ? 0.12 : 0.85));
-        p->drawRoundedRect(r, 12, 12);
+        const QRectF r = QRectF(w->rect()).adjusted(kGap + 0.5, kGap / 2 + 0.5, -0.5, -kGap - 0.5);
+        // frosted card lit by the accent from the top left, brightest along its upper rim
+        p->setPen(Qt::NoPen);
+        p->setBrush(withAlpha(Qt::white, d ? 0.045 : 0.42));
+        p->drawRoundedRect(r, 14, 14);
+        QLinearGradient g(r.topLeft(), r.bottomRight());
+        g.setColorAt(0, withAlpha(accent, d ? 0.26 : 0.20));
+        g.setColorAt(0.55, withAlpha(accent, d ? 0.09 : 0.07));
+        g.setColorAt(1, withAlpha(accent, d ? 0.15 : 0.12));
+        p->setBrush(g);
+        QLinearGradient rim(r.topLeft(), r.bottomLeft());
+        rim.setColorAt(0, d ? withAlpha(accent.lighter(170), 0.55) : withAlpha(Qt::white, 0.95));
+        rim.setColorAt(0.35, withAlpha(d ? accent.lighter(130) : accent, 0.22));
+        rim.setColorAt(1, withAlpha(accent, 0.18));
+        p->setPen(QPen(QBrush(rim), 1));
+        p->drawRoundedRect(r, 14, 14);
     }
 
     static void field(QPainter *p, const QStyleOption *o) {
@@ -222,19 +254,28 @@ private:
         p->setRenderHint(QPainter::Antialiasing);
         const QRectF r = QRectF(v->rect).adjusted(0.5, 0.5, -0.5, -0.5);
         const qreal rad = radius(r);
+        p->setClipRect(v->rect, Qt::IntersectClip);
         // halo: a few wider, fainter outlines (they stay inside the item, nothing outside gets repainted)
         p->setBrush(Qt::NoBrush);
-        for (int i = 1; i <= 2; ++i) {
-            p->setPen(QPen(withAlpha(accent, (hover ? 0.22 : 0.14) / i), 1 + 2 * i));
+        for (int i = 1; i <= 4; ++i) {
+            p->setPen(QPen(withAlpha(accent, (hover ? 0.26 : 0.15) / i), 1 + 2 * i));
             p->drawRoundedRect(r, rad, rad);
         }
         QLinearGradient g(r.topLeft(), r.bottomLeft());
-        const qreal a = sel ? (hover ? 0.42 : 0.32) : 0.16;
+        const qreal a = sel ? (hover ? 0.46 : 0.34) : 0.22;
         g.setColorAt(0, withAlpha(d ? accent.lighter(140) : accent, a));
         g.setColorAt(1, withAlpha(accent, a * 0.6));
         p->setBrush(g);
         p->setPen(QPen(withAlpha(d ? accent.lighter(150) : accent, sel ? 0.9 : 0.6), 1));
         p->drawRoundedRect(r, rad, rad);
+        if (r.height() > 60) {   // icon view: light falls on the tile from above
+            QRadialGradient l(QPointF(r.center().x(), r.top()), r.width() * 0.75);
+            l.setColorAt(0, withAlpha(d ? accent.lighter(170) : Qt::white, d ? 0.30 : 0.55));
+            l.setColorAt(1, withAlpha(accent, 0));
+            p->setPen(Qt::NoPen);
+            p->setBrush(l);
+            p->drawRoundedRect(r.adjusted(1, 1, -1, -1), rad - 1, rad - 1);
+        }
         p->restore();
     }
 };

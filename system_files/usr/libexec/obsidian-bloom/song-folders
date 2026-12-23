@@ -23,6 +23,28 @@ def darker(h, k=0.66):
     return "".join("%02x" % round(int(h[i:i + 2], 16) * k) for i in (0, 2, 4))
 
 
+def mix(h, o, t):
+    return "".join("%02x" % round(int(h[i:i + 2], 16) * (1 - t) + int(o[i:i + 2], 16) * t) for i in (0, 2, 4))
+
+
+def glass(svg, c):
+    """A flat Papirus folder as lit glass: gradient front with a bright rim, the paper glowing through its top edge,
+    a light glyph. Same shapes, so every folder kind and size keeps working."""
+    W, K = "ffffff", "000000"
+    def grad(name, *stops):
+        return (f'<linearGradient id="{name}" x1="0" y1="0" x2="0" y2="1">'
+                + "".join(f'<stop offset="{o}" stop-color="#{col}" stop-opacity="{a}"/>' for o, col, a in stops) + "</linearGradient>")
+    defs = ("<defs>" + grad("obf", (0, mix(c, W, .30), .92), (.45, mix(c, W, .02), .90), (1, mix(c, K, .20), .97))
+            + grad("obb", (0, mix(c, K, .28), 1), (1, mix(c, K, .62), 1))
+            + grad("obp", (0, mix(c, W, .72), 1), (.5, mix(c, W, .45), .55), (1, mix(c, W, .3), 0)) + "</defs>")
+    svg = re.sub(r"<svg[^>]*>", lambda m: m[0] + defs, svg, count=1)
+    for a, b in ((f"fill:#{FRONT}", f"fill:url(#obf);stroke:#{mix(c, W, .6)};stroke-opacity:.55;stroke-width:.9"),
+                 (f"fill:#{BACK}", "fill:url(#obb)"), ("fill:#e4e4e4", "fill:url(#obp)"),
+                 (f"fill:#{GLYPH}", f"fill:#{mix(c, W, .86)};fill-opacity:.92")):
+        svg = re.sub(a, b, svg, flags=re.I)
+    return svg
+
+
 def stamp(rgb):
     """What the drawn folders depend on: the colour, this script and the image's Papirus (OS version)."""
     h = hashlib.sha256(f"{rgb.lower()} {ICONS} ".encode() + Path(__file__).read_bytes())
@@ -84,6 +106,8 @@ def build(rgb, base):
                 (d / link.name).symlink_to(os.path.relpath(cache[src], d))
             else:
                 svg = src.read_text()
+                if int(re.match(r"\d+", size)[0]) >= 32:   # smaller ones stay flat: a rim and gradients only blur them
+                    svg = glass(svg, rgb.lower())
                 for a, b in ((FRONT, front), (BACK, back), (GLYPH, glyph)):
                     svg = re.sub(a, b, svg, flags=re.I)
                 (d / link.name).write_text(svg)
