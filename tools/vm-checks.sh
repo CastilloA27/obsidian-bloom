@@ -90,6 +90,17 @@ want "clicking the active window gives it the keyboard" 'ls /tmp/clicked' /tmp/c
 input click $MID; input key super+w
 q 'hyprctl output remove OB-2' >/dev/null; sleep 4
 
+# A click without moving the mouse, right after minimizing the window under it, belongs to the window now visible there
+as tester@127.0.0.1 'cat >/tmp/probe.py' <"${HERE:-$(dirname "$0")}/vm-click-probe.py"
+q 'for w in "back 900 560" "front 500 360"; do GDK_BACKEND=wayland setsid -f python3 /tmp/probe.py $w >/dev/null 2>&1; sleep 4; done' >/dev/null
+want "two test windows are open" 'hyprctl activewindow -j | jq -r .title' front
+input move $(q 'hyprctl activewindow -j | jq -r "[.at[0]+.size[0]/2, .at[1]+.size[1]/2] | map(floor|tostring) | join(\" \")"') $SCR
+input click; input key super+down
+want "Super+Down minimizes the front one" 'hyprctl clients -j | jq -r ".[]|select(.title==\"front\").workspace.name"' special:minimized
+input click
+want "a click after minimizing reaches the visible window" 'uniq /tmp/clicks | tr "\n" ","' 'front click,back click,'
+q 'pkill -f /tmp/probe.py' >/dev/null; sleep 2
+
 W=5 input key super+l; shot 10-locked
 want "Super+L locks" 'dms ipc call lock isLocked' true
 input type bloom; W=5 input key return

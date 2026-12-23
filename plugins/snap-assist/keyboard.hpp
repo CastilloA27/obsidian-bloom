@@ -1,4 +1,4 @@
-// Keeps the keyboard with the active window.
+// Keeps the keyboard with the active window, and clicks with the window under the pointer.
 // When a popup closes on one monitor, Hyprland looks for a new keyboard owner on that monitor only. If the
 // pointer rests on the bar, the dock or bare desktop it finds none: the window on the other monitor still
 // looks active, but nothing receives the keys. Clicking it doesn't help either, because Hyprland skips
@@ -28,6 +28,13 @@ namespace KeyboardKeeper {
         if (g_pSessionLockManager->isSessionLocked() || !g_pInputManager->m_exclusiveKeyboardLSes.empty() || g_pSeatManager->m_seatGrab)
             return nullptr;
         return w;
+    }
+
+    // Before a click is delivered: Hyprland only looks up what is under the pointer when the pointer moves. After a
+    // minimize the hidden window stayed the target, so a click with a still mouse went to it instead of the visible one.
+    inline void beforeClick() {
+        if (!g_pInputManager->isConstrained() && !g_pSessionLockManager->isSessionLocked()) // leave games' locked pointers alone
+            g_pInputManager->simulateMouseMovement();
     }
 
     // Nobody has the keyboard although a window is active
