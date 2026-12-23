@@ -36,12 +36,19 @@ LIQUID_PROPS = r"""    readonly property string _dockScreenName: dock.modelData 
     // the icon row sits this far above the screen edge, inside the outline (DMS's own margin is spent by the hidden slide)
     readonly property real obLift: 12
     readonly property real obSlow: Math.max(1, Number(Quickshell.env("OB_SLOWMO")) || 1)   // test sessions only
-    // icons: fade in once the outline has nearly finished widening (~230 ms in), fade out first when hiding
-    property real obIconAlpha: dock.reveal ? 1 : 0
-    Behavior on obIconAlpha {
-        SequentialAnimation {
-            PauseAnimation { duration: (dock.reveal ? (ConnectedModeState.obIconDelayMs || 230) : 0) * dock.obSlow }
-            NumberAnimation { duration: (dock.reveal ? 200 : 110) * dock.obSlow; easing.type: dock.reveal ? Easing.OutCubic : Easing.InQuad }
+    // icons: fade in once the outline has nearly finished widening (~230 ms in), fade out first when hiding.
+    // Started by hand: a Behavior read the direction before it changed, so each move ran with the other one's timing
+    // (icons came in ahead of the glass and hung in the air after it had gone).
+    property real obIconAlpha: 0
+    readonly property bool obIconsShown: dock.reveal
+    onObIconsShownChanged: { obIconMove.stop(); obIconMove.show = obIconsShown; obIconMove.start(); }
+    SequentialAnimation {
+        id: obIconMove
+        property bool show: false
+        PauseAnimation { duration: (obIconMove.show ? (ConnectedModeState.obIconDelayMs || 230) : 0) * dock.obSlow }
+        NumberAnimation {
+            target: dock; property: "obIconAlpha"; to: obIconMove.show ? 1 : 0
+            duration: (obIconMove.show ? 200 : 90) * dock.obSlow; easing.type: obIconMove.show ? Easing.OutCubic : Easing.InQuad
         }
     }
     readonly property var obGeom: dock.obLiquid && dock.hasApps && dock.screen
@@ -62,6 +69,9 @@ patch("Modules/Dock/DockBody.qml", [
      "                        if (dock.obLiquid)\n                            return -dock.obLift;\n                        if (dock.reveal)\n                            return 0;\n                        if (dock.usesConnectedFrameChrome) {\n                            const retractDist = dockBackground.height", 1),
     ("                opacity: dock.startupRevealDone ? 1 : 0\n",
      "                opacity: (dock.startupRevealDone ? 1 : 0) * (dock.obLiquid ? dock.obIconAlpha : 1)\n", 1),
+    # hiding: the icons sink with the glass while they fade
+    ("                    y: !dock.isVertical ? slideYSpring.value : 0\n",
+     "                    y: !dock.isVertical ? slideYSpring.value + (dock.obLiquid && !dock.reveal ? (1 - dock.obIconAlpha) * 18 : 0) : 0\n", 1),
     # no DMS body / border / blur
     ("                        visible: !usesConnectedFrameChrome && (!FrameTransitionState.effectiveConnectedFrameModeActive || dock.reveal)\n",
      "                        visible: !dock.obLiquid && !usesConnectedFrameChrome && (!FrameTransitionState.effectiveConnectedFrameModeActive || dock.reveal)\n", 1),
