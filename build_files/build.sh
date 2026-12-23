@@ -66,6 +66,12 @@ python3 /ctx/dms-patches/wallpaper-tint.py /usr/share/quickshell/dms
 python3 /ctx/dms-patches/accent-glide.py /usr/share/quickshell/dms
 # Popups catch the light like glass: soft top falloff + bright top edge
 python3 /ctx/dms-patches/glass-sheen.py /usr/share/quickshell/dms
+# The Games shelf shows whether a game's anti-cheat runs on Linux
+python3 /ctx/dms-patches/tile-badge.py /usr/share/quickshell/dms
+# Focus timer countdown in the island (hypr/focus.lua)
+python3 /ctx/dms-patches/focus-timer.py /usr/share/quickshell/dms
+# Launcher open/close motion (default "now" = as DMS ships it, until the owner picks)
+python3 /ctx/dms-patches/launcher-motion.py /usr/share/quickshell/dms
 
 ### VM testing of our own images (bcvk ephemeral: boots a bootc image straight from podman storage, rootless, KVM).
 # The release workflow VM-tests every :testing build before it reaches :latest; bcvk needs qemu + virtiofsd on the host.

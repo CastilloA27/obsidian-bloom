@@ -20,17 +20,27 @@ PluginComponent {
     // Approved motion (motion/motion.json): dock-in 350 ms spring, dock-out 250 ms ease-in, idle 7000 ms
     // OB_SLOWMO=<n> (test sessions only) slows the reveal/hide n times, for recording preview GIFs frame by frame
     readonly property real slow: Math.max(1, Number(Quickshell.env("OB_SLOWMO")) || 1)
+    // The chosen animation pack (hypr/motion.lua)
+    property var pack: ({})
+    FileView {
+        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/obsidian-bloom/motion-pack.json"
+        watchChanges: true
+        blockLoading: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: { try { root.pack = JSON.parse(text()); } catch (e) {} }
+    }
     // Two damped springs (Apple-style response in seconds + damping fraction) for height and width.
     // OB_DOCK_SPRING="hResp,hDamp,wDelayMs,wResp,wDamp" overrides them (motion-picker test sessions).
     readonly property var spring: {
         // default = the owner's pick from the motion picker (2026-12-18, rounds 1-3: "F and E" mix)
-        const v = (Quickshell.env("OB_DOCK_SPRING") || "0.34,0.58,50,0.34,0.72").split(",").map(Number);
+        const v = (Quickshell.env("OB_DOCK_SPRING") || root.pack.dock || "0.34,0.58,50,0.34,0.72").split(",").map(Number);
         return v.length === 5 && v.every(x => isFinite(x) && x >= 0) ? v : null;
     }
     // a spring needs time to settle: ~4.6 / (damping * omega) seconds, longest of the two
     function settleMs(resp, damp) { return 4.6 / (Math.max(0.2, Math.min(1, damp)) * 2 * Math.PI / resp) * 1000; }
     readonly property int tIn: (spring ? Math.max(settleMs(spring[0], spring[1]), spring[2] + settleMs(spring[3], spring[4])) : 420) * slow
-    readonly property int tOut: 280 * slow
+    readonly property int tOut: (pack.dockOut || 280) * slow
     // icons fade in once the width spring has spread the glass to 90% (published for the patched DockBody)
     readonly property int iconDelayMs: {
         if (!spring) return 230;

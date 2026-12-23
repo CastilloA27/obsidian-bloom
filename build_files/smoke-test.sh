@@ -116,6 +116,27 @@ grep -q 'content = "game"' /usr/share/obsidian-bloom/hypr/hyprland.lua && [ -f /
     && pass "per-game profiles" || fail "per-game profiles broken"
 rm -rf "$GC"
 
+# Animation packs, shelf badges, focus timer
+HY=/usr/share/obsidian-bloom/hypr; DM=/usr/share/quickshell/dms
+[ -f $HY/motion.lua ] && grep -q 'hypr/motion.lua' $HY/hyprland.lua && grep -q 'motion-pack.json' $DM/Modules/DIsland/DIslandSurface.qml \
+    && pass "animation packs" || fail "animation packs broken"
+AH=$(mktemp -d); mkdir -p $AH/.local/share/Steam/steamapps $AH/.cache/obsidian-bloom
+echo '[{"name":"Blocked Game","status":"Denied","anticheats":["X"],"storeIds":{"steam":"1"}},{"name":"Good Game","status":"Running","anticheats":["Y"],"storeIds":{}}]' > $AH/.cache/obsidian-bloom/anticheat.json
+for g in "1 Blocked Game" "2 Good Game" "3 Other"; do printf '"appid" "%s"\n"name" "%s"\n' "${g%% *}" "${g#* }" > $AH/.local/share/Steam/steamapps/appmanifest_${g%% *}.acf; done
+[ "$(HOME=$AH XDG_CACHE_HOME= XDG_STATE_HOME= $GP/list-games | python3 -c 'import json,sys; print(sorted((g["name"], g["anticheat"]) for g in json.load(sys.stdin)))')" \
+    = "[('Blocked Game', 'blocked'), ('Good Game', 'ok'), ('Other', '')]" ] && grep -rq obBadge $DM/Modals/DLauncherV2 \
+    && pass "anti-cheat badges" || fail "anti-cheat badges broken"
+rm -rf "$AH"
+[ -f $HY/focus.lua ] && grep -q 'hypr/focus.lua' $HY/hyprland.lua && [ -f $DM/Services/ObFocusTimer.qml ] && [ -f /etc/xdg/quickshell/dms-plugins/obStudyMode/FocusPanel.qml ] \
+    && grep -q obFocus $DM/Modules/DIsland/Activities/HomeCompact.qml && pass "focus timer" || fail "focus timer broken"
+
+grep -q obBody $DM/Modals/DLauncherV2/DLauncherV2ModalHost.qml && grep -q obReveal $DM/Modals/DLauncherV2/ResultsList.qml \
+    && pass "launcher motion patch" || fail "launcher motion patch missing"
+FH=$(mktemp -d)
+XDG_DATA_HOME=$FH XDG_STATE_HOME=$FH $GP/song-folders a020f0 Papirus-Dark >/dev/null && grep -q 'url(#obf)' $FH/icons/ObsidianBloomFolders/64x64/places/folder-documents.svg \
+    && ! grep -q 'url(#obf)' $FH/icons/ObsidianBloomFolders/16x16/places/folder-documents.svg && pass "glass folders" || fail "glass folders broken"
+rm -rf "$FH"
+
 # 10. Session plumbing from the usability review
 [ -f /usr/lib/systemd/user/hyprland-session.target ] && pass "hyprland-session.target" || fail "hyprland-session.target missing"
 grep -q 'FileChooser=kde' /etc/xdg/xdg-desktop-portal/hyprland-portals.conf && pass "portal prefs" || fail "portal prefs missing"

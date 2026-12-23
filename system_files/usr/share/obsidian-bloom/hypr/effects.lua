@@ -38,11 +38,8 @@ OB.EFFECTS = {
       apply = function(on) hl.config({ decoration = { shadow = { color = on and glow() or "rgba(00000066)" } } }) end },
     { id = "dim_inactive", name = "Dim unfocused windows", desc = "Windows you're not using are slightly darker.", default = true,
       apply = function(on) hl.config({ decoration = { dim_inactive = on } }) end },
-    { id = "bloom_open", name = "Bloom when windows open", desc = "Windows grow in with a soft spring instead of just fading in.", default = true,
-      apply = function(on)
-          if on then hl.animation({ leaf = "windowsIn", enabled = true, speed = 2.5, spring = "bloomSpring", style = "popin 60%" })
-          else hl.animation({ leaf = "windowsIn", enabled = true, speed = 2.5, bezier = "easeOut", style = "popin 100%" }) end
-      end },
+    { id = "bloom_open", name = "Bloom when windows open", desc = "Windows grow in instead of just fading in.", default = true,
+      apply = function(on) OB.motion_windows_in(on) end },   -- in the chosen animation pack's own way (motion.lua)
     { id = "border_drift", name = "Drifting border light", desc = "The focused window's purple border slowly rotates.", default = true,
       apply = function(on) hl.animation({ leaf = "borderangle", enabled = on, speed = 70, bezier = "smooth", style = "loop" }) end },
     { id = "blur_popups", name = "Blur behind menus", desc = "Right-click menus and popups are frosted glass.", default = true,

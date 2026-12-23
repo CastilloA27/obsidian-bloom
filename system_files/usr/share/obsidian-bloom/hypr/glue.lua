@@ -159,12 +159,19 @@ end
 function OB.toggle_game_mode()
     OB.set_game_mode(read_state("gamemode", "off") ~= "on")
 end
--- never start a session in Game Mode or Study Mode
+-- Same id across `hyprctl reload`, new for every session: this Hyprland's pid + the boot
+do
+    local function first(p) local f = io.open(p); local v = f and f:read("l") or ""; if f then f:close() end; return v end
+    OB.session_id = (first("/proc/self/stat"):match("^%d+") or "") .. "-" .. first("/proc/sys/kernel/random/boot_id")
+end
+local same_session = read_state("session-id", "") == OB.session_id
+write_state("session-id", OB.session_id)
+-- never start a session in Game Mode or Study Mode (a config reload keeps Study Mode: the focus timer may be running)
 if read_state("gamemode", "off") == "on" then write_state("gamemode", "off") end
-if read_state("studymode", "off") == "on" then write_state("studymode", "off") end
+if not same_session and read_state("studymode", "off") == "on" then write_state("studymode", "off") end
 
 -- Which windows are games, and each game's own profile (monitor, refresh rate, VRR, downloads): games.lua
-local games = dofile("/usr/share/obsidian-bloom/hypr/games.lua")
+local games = OB_GAMES -- loaded by hyprland.lua
 local is_game = games.is_game
 local function is_fullscreen(w) return ((w.fullscreen or 0) & 2) ~= 0 end
 local fs_games = {} -- address -> does this fullscreen game want Game Mode?
@@ -242,6 +249,7 @@ function OB.set_study_mode(on)
         notify("Study Mode off", "Everything is back as it was.", "school")
     end
 end
+function OB.study_mode_on() return read_state("studymode", "off") == "on" end
 function OB.toggle_study_mode()
     OB.set_study_mode(read_state("studymode", "off") ~= "on")
 end

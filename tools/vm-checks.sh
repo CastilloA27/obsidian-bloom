@@ -105,6 +105,22 @@ want "Game Mode turns off after it" 'cat ~/.local/state/obsidian-bloom/gamemode'
 want "the refresh rate goes back" "$RATE" "$LOW"
 q 'hyprctl reload' >/dev/null; sleep 4
 
+# Animation packs: a switch is remembered, survives a reload, and goes back
+q 'hyprctl eval "OB.set_motion(\"silk\")"; sleep 1; hyprctl reload' >/dev/null; sleep 3
+want "an animation pack sticks after a reload" 'cat ~/.local/state/obsidian-bloom/motion; jq -r .id ~/.local/state/obsidian-bloom/motion-pack.json' $'silk\nsilk'
+q 'hyprctl eval "OB.set_motion(\"bloom\")"' >/dev/null
+
+# Focus timer: brings Study Mode and Do Not Disturb, survives a config reload, puts both back at the end
+SM='cat ~/.local/state/obsidian-bloom/studymode; dms ipc call notifications getDoNotDisturb; jq -r .state ~/.local/state/obsidian-bloom/focus.json'
+q 'dms ipc call notifications disableDoNotDisturb; hyprctl eval "OB.focus_start(0.3)"' >/dev/null; sleep 3
+want "the focus timer turns Study Mode on" "$SM" $'on\ntrue\nrunning'
+q 'hyprctl reload' >/dev/null; sleep 3
+want "a reload keeps the countdown" "$SM" $'on\ntrue\nrunning'
+sleep 15
+want "the end turns Study Mode off again" "${SM%;*}" $'off\nfalse'
+sleep 8
+want "the timer goes back to idle" 'jq -r .state ~/.local/state/obsidian-bloom/focus.json' idle
+
 # A click without moving the mouse, right after minimizing the window under it, belongs to the window now visible there
 as tester@127.0.0.1 'cat >/tmp/probe.py' <"${HERE:-$(dirname "$0")}/vm-click-probe.py"
 q 'for w in "back 900 560" "front 500 360"; do GDK_BACKEND=wayland setsid -f python3 /tmp/probe.py $w >/dev/null 2>&1; sleep 4; done' >/dev/null

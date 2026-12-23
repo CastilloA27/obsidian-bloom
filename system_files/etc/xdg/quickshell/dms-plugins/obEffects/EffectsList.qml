@@ -31,6 +31,69 @@ Column {
         }
     }
 
+    // Animation packs (hypr/motion.lua)
+    property var motion: ({})
+    FileView {
+        path: list.catalog.replace("effects.json", "motion-pack.json")
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: { try { list.motion = JSON.parse(text()); } catch (e) {} }
+    }
+    StyledText {
+        visible: packs.visible
+        text: "Animations"
+        leftPadding: Theme.spacingM
+        color: Theme.surfaceText
+        font.pixelSize: Theme.fontSizeMedium
+        font.weight: Font.Medium
+    }
+    Row {
+        id: packs
+        width: parent.width
+        spacing: Theme.spacingS
+        bottomPadding: Theme.spacingS
+        visible: (list.motion.packs || []).length > 0
+        Repeater {
+            model: list.motion.packs || []
+            Rectangle {
+                required property var modelData
+                readonly property bool on: list.motion.id === modelData.id
+                width: (packs.width - packs.spacing * 2) / 3
+                height: packText.implicitHeight + Theme.spacingM * 2
+                radius: Theme.cornerRadius
+                color: on ? Theme.withAlpha(Theme.primary, 0.22) : Theme.withAlpha(Theme.chipSurface, packArea.containsMouse ? 1 : 0.5)
+                border.width: on ? 1.5 : 0
+                border.color: Theme.primary
+                Column {
+                    id: packText
+                    anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Theme.spacingM }
+                    spacing: 2
+                    StyledText {
+                        text: modelData.name
+                        color: Theme.surfaceText
+                        font.pixelSize: Theme.fontSizeMedium
+                        font.weight: Font.Medium
+                    }
+                    StyledText {
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        text: modelData.desc
+                        color: Theme.surfaceVariantText
+                        font.pixelSize: Theme.fontSizeSmall
+                    }
+                }
+                MouseArea {
+                    id: packArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: list.call("OB.set_motion('" + modelData.id + "')")
+                }
+            }
+        }
+    }
+
     StyledText {
         width: parent.width
         wrapMode: Text.WordWrap

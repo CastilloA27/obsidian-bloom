@@ -197,33 +197,18 @@ if mode then mode:close() end
 if m ~= "day" then m = "night" end
 dofile("/usr/share/obsidian-bloom/themes/" .. m .. "/hypr-colors.lua")
 
-------------------------------------------------------------------
--- Motion: SPEC.md "Motion language" (targets, tuned in the prototype)
-------------------------------------------------------------------
-hl.curve("bloomSpring", { type = "spring", mass = 1, stiffness = 200, damping = 24 })  -- soft, hardly any overshoot (owner's pick F)
-hl.curve("easeOut",     { type = "bezier", points = { {0.16, 1}, {0.3, 1} } })
-hl.curve("easeIn",      { type = "bezier", points = { {0.5, 0}, {0.75, 0} } })
-hl.curve("smooth",      { type = "bezier", points = { {0.4, 0}, {0.2, 1} } })
-
--- speed is in 100 ms units: 2.5 = 250 ms
-hl.animation({ leaf = "windowsIn",   enabled = true, speed = 2.5, spring = "bloomSpring", style = "popin 60%" })
-hl.animation({ leaf = "windowsOut",  enabled = true, speed = 2.4, bezier = "easeIn",      style = "popin 70%" })
-hl.animation({ leaf = "windowsMove", enabled = true, speed = 3,   bezier = "easeOut" })
-hl.animation({ leaf = "fadeIn",      enabled = true, speed = 2.5, bezier = "easeOut" })
-hl.animation({ leaf = "fadeOut",     enabled = true, speed = 2.4, bezier = "easeIn" })
-hl.animation({ leaf = "fadeDim",     enabled = true, speed = 3,   bezier = "smooth" })
-hl.animation({ leaf = "border",      enabled = true, speed = 3,   bezier = "smooth" })
-hl.animation({ leaf = "borderangle", enabled = true, speed = 70,  bezier = "smooth", style = "loop" }) -- 7 s idle drift
-hl.animation({ leaf = "layersIn",    enabled = true, speed = 3,   bezier = "easeOut", style = "fade" })
-hl.animation({ leaf = "layersOut",   enabled = true, speed = 2,   bezier = "easeIn",  style = "fade" })
-hl.animation({ leaf = "workspaces",  enabled = false })  -- single desktop
-
+-- Per-game profiles, used by the glue's Game Mode (games.lua)
+OB_GAMES = dofile("/usr/share/obsidian-bloom/hypr/games.lua")
 -- Desktop glue: minimize/restore, raise, Game Mode, day/night, wallpaper (glue.lua)
 local OB = dofile("/usr/share/obsidian-bloom/hypr/glue.lua")
 -- Maximize = fill the usable area as a normal floating window (fixes click-through; maximize.lua)
 dofile("/usr/share/obsidian-bloom/hypr/maximize.lua")
+-- Focus timer in the island, runs Study Mode with it
+dofile("/usr/share/obsidian-bloom/hypr/focus.lua")
 -- Apps reopen where they were closed (position, size, monitor, maximized)
 dofile("/usr/share/obsidian-bloom/hypr/positions.lua")
+-- Motion: animation packs, SPEC.md "Motion language" (motion.lua; before effects.lua, which switches the opening)
+dofile("/usr/share/obsidian-bloom/hypr/motion.lua")
 -- Effects catalog: glass, glow, bloom... each with its own switch (effects.lua, obEffects plugin)
 dofile("/usr/share/obsidian-bloom/hypr/effects.lua")
 -- Song colours: the accent follows the album art (song-colors.lua + the ob-song-colors user service)

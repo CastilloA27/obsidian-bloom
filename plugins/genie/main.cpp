@@ -102,7 +102,7 @@ namespace Render {
             g_pHyprRenderer->damageWindow(PWINDOW, true);
             // After a minimize keep drawing nothing for HOLD_MS even once the glue has moved the window away: Hyprland
             // fades it out with its workspace, which flashed a ghost of the window at its old place.
-            const bool DONE = MS > durationMs() + (m_minimizing ? HOLD_MS : 0.0);
+            const bool DONE = MS > durationMs() + (m_minimizing ? HOLD_MS * g_tune.slow : 0.0);
             if (DONE) {
                 m_active = false;
                 g_pHyprRenderer->damageWindow(PWINDOW, true); // last frame at the normal size
