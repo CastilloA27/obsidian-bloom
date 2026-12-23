@@ -9,7 +9,7 @@ night, Papirus by day). The Obsidian Bloom session always uses this one name: ap
 (switching names left running apps with blank icons); each colour rewrites it in place (atomic swap).
 Prints the theme name. Session-only: nothing else is touched.
 """
-import os, re, shutil, sys
+import hashlib, os, re, shutil, sys
 from pathlib import Path
 
 ICONS = Path(os.environ.get("OB_ICONS_DIR", "/usr/share/icons"))   # (env: tests only)
@@ -21,6 +21,40 @@ FRONT, BACK, GLYPH = "7e57c2", "5d399b", "2c1e44"   # Papirus' violet folders: f
 
 def darker(h, k=0.66):
     return "".join("%02x" % round(int(h[i:i + 2], 16) * k) for i in (0, 2, 4))
+
+
+def stamp(rgb):
+    """What the drawn folders depend on: the colour, this script and the image's Papirus (OS version)."""
+    h = hashlib.sha256(f"{rgb.lower()} {ICONS} ".encode() + Path(__file__).read_bytes())
+    for f in ("/usr/lib/os-release", "/usr/share/obsidian-bloom/versions.env"):
+        try:
+            h.update(Path(f).read_bytes())
+        except OSError:
+            pass
+    return h.hexdigest()
+
+
+def finish(rgb, base):
+    STATE.mkdir(parents=True, exist_ok=True)
+    (STATE / "song-folders").write_text(f"{NAME} {base} {rgb.lower()}\n")   # the desktop icons watch this
+    print(NAME)
+
+
+def reuse(rgb, base):
+    """Day/night with the same colour: the folders are already drawn, only the theme behind them changes."""
+    try:
+        if (DATA / NAME / ".stamp").read_text() != stamp(rgb):
+            return False
+        index = DATA / NAME / "index.theme"
+        old = index.read_text()
+        new = re.sub(r"^Inherits=.*$", f"Inherits={base},hicolor", old, count=1, flags=re.M)
+        tmp = index.with_name("index.theme.new")
+        tmp.write_text(new)
+        tmp.replace(index)                            # also touches the folder, so icon caches notice
+    except OSError:
+        return False
+    finish(rgb, base)
+    return True
 
 
 def build(rgb, base):
@@ -63,6 +97,7 @@ def build(rgb, base):
         m = re.match(r"(\d+)x\d+(?:@(\d+)x)?", s)
         lines += [f"[{s}/places]", f"Size={m[1]}", f"Scale={m[2] or 1}", "Context=Places", "Type=Fixed", ""]
     (out / "index.theme").write_text("\n".join(lines))
+    (out / ".stamp").write_text(stamp(rgb))
     old = DATA / (name + ".old")
     shutil.rmtree(old, ignore_errors=True)
     if (DATA / name).exists():
@@ -71,13 +106,11 @@ def build(rgb, base):
     shutil.rmtree(old, ignore_errors=True)
     for stale in ("ObsidianBloomSong-A", "ObsidianBloomSong-B"):   # earlier test builds
         shutil.rmtree(DATA / stale, ignore_errors=True)
-    STATE.mkdir(parents=True, exist_ok=True)
-    (STATE / "song-folders").write_text(f"{name} {base} {rgb.lower()}\n")   # the desktop icons watch this
-    print(name)
+    finish(rgb, base)
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and re.fullmatch(r"[0-9A-Fa-f]{6}", sys.argv[1]):
-        build(sys.argv[1], sys.argv[2])
+        reuse(sys.argv[1], sys.argv[2]) or build(sys.argv[1], sys.argv[2])
     else:
         sys.exit(__doc__)
