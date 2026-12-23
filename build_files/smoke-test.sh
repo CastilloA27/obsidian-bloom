@@ -134,7 +134,7 @@ grep -q obBody $DM/Modals/DLauncherV2/DLauncherV2ModalHost.qml && grep -q obReve
     && pass "launcher motion patch" || fail "launcher motion patch missing"
 FH=$(mktemp -d)
 XDG_DATA_HOME=$FH XDG_STATE_HOME=$FH $GP/song-folders a020f0 Papirus-Dark >/dev/null && grep -q 'url(#obf)' $FH/icons/ObsidianBloomFolders/64x64/places/folder-documents.svg \
-    && ! grep -q 'url(#obf)' $FH/icons/ObsidianBloomFolders/16x16/places/folder-documents.svg && pass "glass folders" || fail "glass folders broken"
+    && ! grep -q 'url(#obf)' $FH/icons/ObsidianBloomFolders/22x22/places/folder-documents.svg && pass "glass folders" || fail "glass folders broken"
 rm -rf "$FH"
 
 # 10. Session plumbing from the usability review
