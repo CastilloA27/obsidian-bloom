@@ -197,10 +197,14 @@ jobs:
         run: |
           set -euo pipefail
           image=${IMAGE_REGISTRY}/${IMAGE_NAME}
-          cosign verify --key cosign.pub --new-bundle-format=false --insecure-ignore-tlog=true "${image}@${DIGEST}" >/dev/null
+          # The registry can take a few seconds to show a new signature or tag. Retry, but never publish unsigned.
+          retry() { for i in 1 2 3 4 5 6; do "$@" && return 0; sleep $((i * 5)); done; return 1; }
+          signed() { cosign verify --key cosign.pub --new-bundle-format=false --insecure-ignore-tlog=true "${image}@${DIGEST}" >/dev/null; }
+          moved() { [ "$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://${image}:$1")" = "${DIGEST}" ]; }
+          retry signed
           for tag in ${ALIAS_TAGS}; do
             skopeo copy --retry-times 3 --preserve-digests "docker://${image}@${DIGEST}" "docker://${image}:${tag}"
-            [ "$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://${image}:${tag}")" = "${DIGEST}" ]
+            retry moved "${tag}"
           done
 
       # Keep only the 2 newest images per channel (owner's rule). Prints the plan; add --delete once the plan looks right.
