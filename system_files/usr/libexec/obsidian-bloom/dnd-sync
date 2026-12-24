@@ -1,0 +1,12 @@
+#!/bin/bash
+# Do Not Disturb follows Study Mode and Game Mode (hypr/glue.lua calls this after every switch). It goes by the modes as
+# they are now, one call at a time, so quick switching can't leave it stuck on. If it was already on, it stays on afterwards.
+cd "${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom" || exit 0
+exec 9>dnd.lock; flock -w 10 9
+if [[ $(cat studymode 2>/dev/null) == on || $(cat gamemode 2>/dev/null) == on ]]; then
+    if [[ $(dms ipc call notifications getDoNotDisturb) == false ]]; then
+        dms ipc call notifications enableDoNotDisturbIndefinitely 9>&- && touch own-dnd
+    fi
+elif [[ -e own-dnd || -e sm-dnd || -e gm-dnd ]]; then   # sm-/gm-dnd: from before 2026-12-23
+    dms ipc call notifications disableDoNotDisturb 9>&- && rm -f own-dnd sm-dnd gm-dnd
+fi
