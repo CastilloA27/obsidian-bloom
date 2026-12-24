@@ -43,6 +43,13 @@ local function log_unfinished()
     if t.state == "paused" then log_sprint(t.total - t.left) end
 end
 
+-- An alarm the owner set: heard and seen even in Do Not Disturb, and it stays until dismissed (2026-12-23: a silent end
+-- cost a break). The shell lets this app name through Do Not Disturb (dms-patches/focus-timer.py).
+local function alarm(title, body)
+    hl.exec_cmd("sh -c '/usr/libexec/obsidian-bloom/ob-sound focus-done & " ..
+        "notify-send -u critical -a \"Obsidian Bloom Timer\" -i alarm-symbolic \"" .. title .. "\" \"" .. body .. "\"'")
+end
+
 local arm
 local function start_break()
     local s = t.rest
@@ -57,17 +64,15 @@ local function finish()
         t.state, t.left, t.kind = "idle", 0, "sprint"
         gen = gen + 1
         save()
-        hl.exec_cmd("sh -c '/usr/libexec/obsidian-bloom/ob-sound focus-done & " ..
-            "notify-send -a \"Obsidian Bloom\" -i alarm-symbolic \"Break over\" \"Start the next sprint when you are ready.\"'")
+        alarm("Break over", "Start the next sprint when you are ready.")
         return
     end
     log_sprint(t.total)
     t.state, t.left = "done", 0
     release_study()
     save()
-    -- after Study Mode has put notifications back
-    hl.exec_cmd("sh -c 'sleep 0.6; /usr/libexec/obsidian-bloom/ob-sound focus-done & " ..
-        "notify-send -a \"Obsidian Bloom\" -i alarm-symbolic \"Focus time is up\" \"" .. mins .. (mins == 1 and " minute" or " minutes") .. " done. Take a break.\"'")
+    alarm("Focus time is up", mins .. (mins == 1 and " minute" or " minutes") .. " done. " ..
+        (t.rest > 0 and "Your break has started: " .. math.floor(t.rest / 60 + 0.5) .. " min." or "Take a break."))
     gen = gen + 1
     local mine = gen
     hl.timer(function()

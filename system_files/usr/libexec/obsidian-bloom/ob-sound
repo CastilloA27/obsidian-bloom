@@ -1,15 +1,17 @@
 #!/bin/bash
 # Obsidian Bloom UI sounds (spec: restrained). ob-sound <event>
-# Events: screenshot, device-added, device-removed, focus-done. Silent in Do Not Disturb, Game Mode,
+# Events: screenshot, device-added, device-removed; focus-done (an alarm the user set: only no-ui-sounds silences it).
+# The others are silent in Do Not Disturb, Game Mode,
 # or when ~/.local/state/obsidian-bloom/no-ui-sounds exists.
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom"
-[[ -e $STATE/no-ui-sounds || $(cat "$STATE/gamemode" 2>/dev/null) == on ]] && exit 0
+[[ -e $STATE/no-ui-sounds ]] && exit 0
+[[ $1 == focus-done ]] && exec pw-play --volume 0.8 /usr/share/sounds/ocean/stereo/alarm-clock-elapsed.oga
+[[ $(cat "$STATE/gamemode" 2>/dev/null) == on ]] && exit 0
 [[ $(timeout 1 dms ipc call notifications getDoNotDisturb 2>/dev/null) == true ]] && exit 0
 case "$1" in
     screenshot)     f=/usr/share/sounds/freedesktop/stereo/screen-capture.oga ;;
     device-added)   f=/usr/share/sounds/ocean/stereo/device-added.oga ;;
     device-removed) f=/usr/share/sounds/ocean/stereo/device-removed.oga ;;
-    focus-done)     f=/usr/share/sounds/ocean/stereo/completion-success.oga ;;
     *) exit 2 ;;
 esac
 [[ -r $f ]] && exec pw-play --volume 0.6 "$f"

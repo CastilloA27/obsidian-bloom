@@ -135,6 +135,8 @@ sleep 15
 want "the end turns Study Mode off again" "${SM%;*}" $'off\nfalse'
 sleep 8
 want "the timer goes back to idle" 'jq -r .state ~/.local/state/obsidian-bloom/focus.json' idle
+q 'hyprctl eval "for i = 1, 5 do OB.set_study_mode(true) OB.set_study_mode(false) end"; sleep 4' >/dev/null
+want "switching Study Mode quickly doesn't leave Do Not Disturb on" "${SM%;*}" $'off\nfalse'
 # The college tracker runs the timer by writing a request file; sprints of 5 min or more are logged for it to import
 RQ='D=~/.local/state/obsidian-bloom; printf "{\"id\":\"%s\",\"at\":%s,%s}"'
 q "$RQ vm1 \$(date +%s%3N) '\"cmd\":\"start\",\"minutes\":25,\"rest\":5' > \$D/focus-request.json" >/dev/null; sleep 2

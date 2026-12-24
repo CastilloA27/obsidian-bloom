@@ -258,7 +258,7 @@ bash -n /usr/libexec/obsidian-bloom/login-intro && grep -q 'dms:dankisland' /usr
     && grep -q login-intro /usr/share/obsidian-bloom/hypr/hyprland.lua && grep -q 'ob:(intro|swap)' /usr/share/obsidian-bloom/hypr/hyprland.lua \
     && pass "login bloom" || fail "login bloom"
 bash -n /usr/libexec/obsidian-bloom/ob-sound && bash -n /usr/libexec/obsidian-bloom/ob-device-sounds \
-    && [ -r /usr/share/sounds/freedesktop/stereo/screen-capture.oga ] && [ -r /usr/share/sounds/ocean/stereo/device-added.oga ] \
+    && [ -r /usr/share/sounds/freedesktop/stereo/screen-capture.oga ] && [ -r /usr/share/sounds/ocean/stereo/device-added.oga ] && [ -r /usr/share/sounds/ocean/stereo/alarm-clock-elapsed.oga ] \
     && grep -q ob-device-sounds /usr/share/obsidian-bloom/hypr/hyprland.lua \
     && pass "UI sounds" || fail "UI sounds"
 grep -q '^export XDG_CURRENT_DESKTOP="Hyprland:Obsidian"' /usr/bin/obsidian-bloom-session \
