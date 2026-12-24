@@ -68,6 +68,8 @@ python3 /ctx/dms-patches/accent-glide.py /usr/share/quickshell/dms
 python3 /ctx/dms-patches/glass-sheen.py /usr/share/quickshell/dms
 # The Games shelf shows whether a game's anti-cheat runs on Linux
 python3 /ctx/dms-patches/tile-badge.py /usr/share/quickshell/dms
+# Disk tiles: the real drive instead of the read-only system image ("/", always 100% full)
+python3 /ctx/dms-patches/disk-mounts.py /usr/share/quickshell/dms
 # Focus timer countdown in the island (hypr/focus.lua)
 python3 /ctx/dms-patches/focus-timer.py /usr/share/quickshell/dms
 # Launcher open/close motion (default "now" = as DMS ships it, until the owner picks)

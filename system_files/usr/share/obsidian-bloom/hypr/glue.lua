@@ -149,10 +149,10 @@ function OB.set_game_mode(on, auto)
     -- Do Not Disturb and the wallpaper are restored exactly as they were: if DND was already on,
     -- Game Mode leaves it on when it ends; the wallpaper path is saved before it's cleared.
     if on then
-        hl.exec_cmd("sh -c 'cd " .. st .. " && if [ \"$(dms ipc call notifications getDoNotDisturb)\" = false ]; then dms ipc call notifications enableDoNotDisturbIndefinitely && touch gm-dnd; fi; " ..
+        hl.exec_cmd("sh -c 'cd " .. st .. "; /usr/libexec/obsidian-bloom/dnd-sync; " ..
             "dms ipc call wallpaper get > gm-wallpaper; dms ipc call wallpaper clear'")
     else
-        hl.exec_cmd("sh -c 'cd " .. st .. " && if [ -e gm-dnd ]; then dms ipc call notifications disableDoNotDisturb; rm -f gm-dnd; fi; " ..
+        hl.exec_cmd("sh -c 'cd " .. st .. "; /usr/libexec/obsidian-bloom/dnd-sync; " ..
             "w=$(cat gm-wallpaper 2>/dev/null); [ -f \"$w\" ] && dms ipc call wallpaper set \"$w\"; rm -f gm-wallpaper'")
     end
 end
@@ -239,12 +239,12 @@ function OB.set_study_mode(on)
     if on then OB.set_game_mode(false) end
     write_state("studymode", on and "on" or "off")
     if on then
-        hl.exec_cmd("sh -c 'cd " .. st .. " && if [ \"$(dms ipc call notifications getDoNotDisturb)\" = false ]; then dms ipc call notifications enableDoNotDisturbIndefinitely && touch sm-dnd; fi; " ..
+        hl.exec_cmd("sh -c 'cd " .. st .. "; /usr/libexec/obsidian-bloom/dnd-sync; " ..
             "/usr/libexec/obsidian-bloom/replay stop'")
         for _, w in ipairs(hl.get_windows() or {}) do close_blocked(w) end
         notify("Study Mode on", "Notifications muted, games blocked, instant replay paused.", "school")
     else
-        hl.exec_cmd("sh -c 'cd " .. st .. " && if [ -e sm-dnd ]; then dms ipc call notifications disableDoNotDisturb; rm -f sm-dnd; fi; " ..
+        hl.exec_cmd("sh -c 'cd " .. st .. "; /usr/libexec/obsidian-bloom/dnd-sync; " ..
             "/usr/libexec/obsidian-bloom/replay start'")
         notify("Study Mode off", "Everything is back as it was.", "school")
     end

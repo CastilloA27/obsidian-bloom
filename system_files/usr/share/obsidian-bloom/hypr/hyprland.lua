@@ -205,7 +205,7 @@ local OB = dofile("/usr/share/obsidian-bloom/hypr/glue.lua")
 dofile("/usr/share/obsidian-bloom/hypr/maximize.lua")
 -- Focus timer in the island, runs Study Mode with it
 dofile("/usr/share/obsidian-bloom/hypr/focus.lua")
--- Apps reopen where they were closed (position, size, monitor, maximized)
+-- Where new windows open: one normal size, centred on the screen the mouse is on
 dofile("/usr/share/obsidian-bloom/hypr/positions.lua")
 -- Motion: animation packs, SPEC.md "Motion language" (motion.lua; before effects.lua, which switches the opening)
 dofile("/usr/share/obsidian-bloom/hypr/motion.lua")

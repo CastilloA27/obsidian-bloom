@@ -8,6 +8,7 @@ Column {
     id: panel
     spacing: Theme.spacingM
     property int minutes: 25
+    readonly property int rest: minutes >= 45 ? 10 : (minutes >= 15 ? 5 : 0)   // break after the sprint; 5 matches the tracker
     property bool studyOn: false
 
     component Chip: Rectangle {
@@ -84,7 +85,7 @@ Column {
             strong: true
             icon: "play_arrow"
             label: "Start " + panel.minutes + " min"
-            onClicked: ObFocusTimer.call("OB.focus_start(" + panel.minutes + ")")
+            onClicked: ObFocusTimer.call("OB.focus_start(" + panel.minutes + "," + panel.rest + ")")
         }
         Chip { width: 48; icon: "add"; onClicked: panel.minutes = Math.min(180, panel.minutes + 5) }
     }
@@ -128,7 +129,7 @@ Column {
     StyledText {
         width: parent.width
         wrapMode: Text.WordWrap
-        text: ObFocusTimer.active ? "Click the countdown in the island to pause it, middle-click to stop." : "The timer counts down in the island. Study Mode comes on with it and goes off when it ends."
+        text: ObFocusTimer.active ? "Click the countdown in the island to pause it, middle-click to stop." : (panel.rest > 0 ? "A " + panel.rest + " minute break follows by itself. " : "") + "The timer counts down in the island. Study Mode comes on with it and goes off when it ends."
         color: Theme.surfaceVariantText
         font.pixelSize: Theme.fontSizeSmall
     }

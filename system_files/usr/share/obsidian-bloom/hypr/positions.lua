@@ -1,48 +1,17 @@
--- Obsidian Bloom: apps reopen where you left them (position, size, monitor, maximized).
--- Saved per app class when its window closes, in ~/.local/state/obsidian-bloom/window-positions.
--- New apps (nothing saved yet) still open centered. Off switch: touch ~/.local/state/obsidian-bloom/no-window-memory
+-- Obsidian Bloom: where new windows open (the owner, 2026-12-23: no more jumping between monitors or odd sizes).
+-- An app opens at one normal size, centred on the screen the mouse is on, and nothing is remembered once it's closed.
+-- Maximize and minimize keep their own sizes (maximize.lua, glue.lua). Dialogs keep their size and open over their app.
+-- The box is set before the window appears (plugins/genie: opening, open_at), so nothing moves afterwards.
 
-local STATE = (os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/obsidian-bloom"
-local FILE = STATE .. "/window-positions"
-local CASCADE = 32 -- a second window of the same app opens offset, like Windows does
+local W, H = 0.70, 0.75   -- share of the screen; the same as un-maximizing a window that has no earlier size
+local CASCADE = 32        -- a window that would exactly cover another one opens offset, like Windows does
 
-local function disabled()
-    local f = io.open(STATE .. "/no-window-memory")
-    if f then f:close(); return true end
-    return false
-end
-
--- Apps that manage their own placement or shouldn't be remembered
+-- Apps that manage their own placement
 local function skip(class)
     if not class or class == "" then return true end
     return class:match("^steam_app_") or class:match("^gamescope") or class:lower():match("fortnite") or class:lower():match("%.exe$")
         or class:match("^dev%.duxlabs%.shell") or class:match("^com%.danklinux%.dms")
         or class:match("^xdg%-desktop%-portal") or class:match("^org%.freedesktop%.impl%.portal")
-end
-
-local saved = {}
-do
-    local f = io.open(FILE)
-    if f then
-        for line in f:lines() do
-            local class, mon, x, y, w, h, max = line:match("^(%S+)\t(%S+)\t(-?%d+)\t(-?%d+)\t(%d+)\t(%d+)\t(%d)$")
-            if class then
-                saved[class] = { mon = mon, x = tonumber(x), y = tonumber(y), w = tonumber(w), h = tonumber(h), max = max == "1" }
-            end
-        end
-        f:close()
-    end
-end
-
-local function write_all()
-    local tmp = FILE .. ".tmp"
-    local f = io.open(tmp, "w")
-    if not f then return end
-    for class, p in pairs(saved) do
-        f:write(string.format("%s\t%s\t%d\t%d\t%d\t%d\t%d\n", class, p.mon, p.x, p.y, p.w, p.h, p.max and 1 or 0))
-    end
-    f:close()
-    os.rename(tmp, FILE)
 end
 
 local function monitor_named(name)
@@ -68,49 +37,47 @@ local function on_its_monitor(w)
     return cx >= ax and cx < ax + aw and cy >= ay and cy < ay + ah
 end
 
-hl.on("window.close", function(w)
-    if not w or disabled() or skip(w.class) or not w.floating then return end
-    local ws = w.workspace
-    if ws and ws.special then return end -- minimized: keep the last visible spot
-    local mon = w.monitor
-    local maximized = w.fullscreen == 1 or (OB and OB.is_maximized and OB.is_maximized(w))
-    local prev = saved[w.class]
-    local rb = OB and OB.restore_box and OB.restore_box(w.address)
-    if maximized and rb then
-        -- the restore box from before it was maximized (maximize.lua keeps it)
-        saved[w.class] = { mon = mon and mon.name or "", x = rb.x, y = rb.y, w = rb.w, h = rb.h, max = true }
-    elseif maximized and prev then
-        -- keep the restore size from before it was maximized
-        saved[w.class] = { mon = mon and mon.name or prev.mon, x = prev.x, y = prev.y, w = prev.w, h = prev.h, max = true }
-    elseif not maximized and w.fullscreen == 0 and w.size.x >= 120 and w.size.y >= 80 and on_its_monitor(w) then
-        saved[w.class] = { mon = mon and mon.name or "", x = w.at.x, y = w.at.y, w = w.size.x, h = w.size.y, max = false }
-    else
-        return
-    end
-    write_all()
-end)
+-- Little tools that look silly big, and windows that float above others: they keep the size they ask for
+local function keeps_size(w)
+    local class, title = (w.class or ""):lower(), (w.title or ""):lower()
+    if class == "steam" and title ~= "steam" then return true end -- friends list, chats, settings
+    return class:match("calc") or class:match("polkit") or class:match("pinentry") or class:match("colou?rchooser")
+        or class:match("colou?r%-?picker") or class == "hyprland-share-picker"
+        or title:match("picture.in.picture") or (class:match("voltage") and title:match("mini"))
+end
 
-hl.on("window.open", function(w)
-    if not w or disabled() or skip(w.class) or not w.floating then return end
-    local p = saved[w.class]
-    if not p then return end
-    -- Only restore onto a monitor that's still connected and still contains the spot
-    local m = monitor_named(p.mon)
-    if not m or p.x < m.x or p.y < m.y or p.x >= m.x + m.width or p.y >= m.y + m.height then return end
-    local x, y = p.x, p.y
-    -- Cascade if another window of this app already sits there
-    for _, o in ipairs(hl.get_windows()) do
-        if o.address ~= w.address and o.class == w.class and o.at.x == x and o.at.y == y then
-            x, y = x + CASCADE, y + CASCADE
+-- A visible window already has its corner here (within a few pixels)
+local function taken(x, y, addr)
+    for _, o in ipairs(hl.get_windows() or {}) do
+        local ws = o.workspace
+        if o.address ~= addr and o.at and math.abs(o.at.x - x) < 6 and math.abs(o.at.y - y) < 6 and not (ws and ws.special) then
+            return true
         end
     end
-    hl.dispatch(hl.dsp.window.resize({ x = p.w, y = p.h, window = w }))
-    hl.dispatch(hl.dsp.window.move({ x = x, y = y, window = w }))
-    if p.max then
-        -- after the move above, so the restore box is the saved one and it maximizes on the right monitor
-        local addr = w.address
-        hl.timer(function() if OB and OB.maximize then OB.maximize(addr, "set") end end, { timeout = 60, type = "oneshot" })
+    return false
+end
+
+hl.on("window.open_early", function(w)
+    local g = hl.plugin and hl.plugin.genie
+    if not w or skip(w.class) or not (g and g.opening) then return end
+    local o = g.opening(w)
+    if not o then return end
+    if o.kind == "dialog" then g.open_over_parent(w); return end
+    local m = w.monitor and monitor_named(w.monitor.name)
+    if o.kind ~= "app" or not m or keeps_size(w) then return end
+    local ax, ay, aw, ah = area(m)
+    local function size(share, room, min, max)
+        local v = math.max(share * room, min)
+        return math.floor(math.min(v, max > 0 and max or v, room))
     end
+    local ww, wh = size(W, aw - 4, o.minw, o.maxw), size(H, ah - 34, o.minh, o.maxh) -- borders 2+2, title bar 30
+    local x, y = math.floor(ax + (aw - ww) / 2), math.floor(ay + 30 + (ah - 30 - wh) / 2)
+    for _ = 1, 12 do
+        if not taken(x, y, w.address) then break end
+        if x + CASCADE + ww > ax + aw - 2 or y + CASCADE + wh > ay + ah - 2 then break end
+        x, y = x + CASCADE, y + CASCADE
+    end
+    g.open_at(w, x - m.x, y - m.y, ww, wh)
 end)
 
 -- Safety net (2026-12-11, seen on real hardware): windows came back from maximized, or opened, tiny and on the

@@ -88,6 +88,21 @@ want "keyboard returns when a popup on the other monitor closes" 'ls /tmp/kept' 
 input click $MID; input type touch /tmp/clicked; input key return
 want "clicking the active window gives it the keyboard" 'ls /tmp/clicked' /tmp/clicked
 input click $MID; input key super+w
+# Where windows open: 70% x 75% of the screen the mouse is on, whatever the app asks for, the same after it was closed
+# at another size; a dialog opens over its app even while the other screen has the focus
+as tester@127.0.0.1 'cat >/tmp/place.py' <"${HERE:-$(dirname "$0")}/vm-place-probe.py"
+place() { q "hyprctl dispatch 'hl.dsp.focus({ monitor = \"$1\" })'; GDK_BACKEND=wayland setsid -f python3 /tmp/place.py $2 >/dev/null 2>&1; sleep 2" >/dev/null; }
+NORMAL='hyprctl monitors -j | jq -r --argjson w "$(hyprctl clients -j | jq ".[]|select(.title==\"ob-place\")")" ".[]|select(.id==\$w.monitor)|\"\(.name) \((\$w.size[0]/(.width/.scale)*100|round)-70|fabs<=1) \((\$w.size[1]/((.height/.scale)-.reserved[1]-.reserved[3])*100|round)-71|fabs<=5)\""'
+place OB-2 "ob-place 200 150"
+want "an app opens at the normal size on the screen in use" "$NORMAL" "OB-2 true true"
+q "hyprctl dispatch 'hl.dsp.window.resize({ x = 400, y = 200 })'; sleep 1; pkill -f /tmp/place.py; sleep 1" >/dev/null
+place OB-2 "ob-place 200 150"
+want "closed small, it opens at the normal size again" "$NORMAL" "OB-2 true true"
+q 'pkill -f /tmp/place.py; sleep 1' >/dev/null
+place OB-2 "ob-place 700 500 dialog"
+q 'M=$(hyprctl monitors -j | jq -r ".[]|select(.name!=\"OB-2\").name"); hyprctl dispatch "hl.dsp.focus({ monitor = \"$M\" })"; sleep 3' >/dev/null
+want "a dialog opens over its app, not on the other screen" 'hyprctl clients -j | jq -c "[.[]|select(.title|startswith(\"ob-place\"))|[.monitor,(.at[0]+.size[0]/2|round),(.at[1]+.size[1]/2|round)]]|length==2 and .[0][0]==.[1][0] and ((.[0][1]-.[1][1])|fabs)<=2 and ((.[0][2]-.[1][2])|fabs)<=2"' true
+q 'pkill -f /tmp/place.py; sleep 1' >/dev/null
 q 'hyprctl output remove OB-2' >/dev/null; sleep 4
 
 # A game (an X11 window with a Steam class, like Proton's): marked as a game so VRR and direct scanout can act on it,
@@ -120,6 +135,8 @@ sleep 15
 want "the end turns Study Mode off again" "${SM%;*}" $'off\nfalse'
 sleep 8
 want "the timer goes back to idle" 'jq -r .state ~/.local/state/obsidian-bloom/focus.json' idle
+q 'hyprctl eval "for i = 1, 5 do OB.set_study_mode(true) OB.set_study_mode(false) end"; sleep 4' >/dev/null
+want "switching Study Mode quickly doesn't leave Do Not Disturb on" "${SM%;*}" $'off\nfalse'
 # The college tracker runs the timer by writing a request file; sprints of 5 min or more are logged for it to import
 RQ='D=~/.local/state/obsidian-bloom; printf "{\"id\":\"%s\",\"at\":%s,%s}"'
 q "$RQ vm1 \$(date +%s%3N) '\"cmd\":\"start\",\"minutes\":25,\"rest\":5' > \$D/focus-request.json" >/dev/null; sleep 2

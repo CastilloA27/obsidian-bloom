@@ -109,6 +109,21 @@ Singleton {
 }
 ''')
 
+# Instant Replay captures the screen all the time, which DMS takes for screen sharing: it kept Do Not Disturb on for
+# good and muted every notification (2026-12-23). Off by default; the switch stays in Settings > Notifications.
+patch("Common/settings/SettingsSpec.js", [
+    ("notificationDndWhileScreenSharing: {\n        def: true", "notificationDndWhileScreenSharing: {\n        def: false"),
+])
+
+# The timer's alarm shows even in Do Not Disturb
+patch("Services/NotificationService.qml", [
+    ("""            "bypassDnd": false,
+            "urgency": baseUrgency
+""", """            "bypassDnd": notif.appName === "Obsidian Bloom Timer",
+            "urgency": baseUrgency
+"""),
+])
+
 patch("Modules/DIsland/Activities/HomeCompact.qml", [
     ("import QtQuick\n", "import QtQuick\nimport QtQuick.Shapes\n"),
     ('.concat(["clock"]).concat(', '.concat(["clock"]).concat(ObFocusTimer.active ? ["obFocus"] : []).concat('),

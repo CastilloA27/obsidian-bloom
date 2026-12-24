@@ -135,6 +135,8 @@ for g in "1 Blocked Game" "2 Good Game" "3 Other"; do printf '"appid" "%s"\n"nam
     = "[('Blocked Game', 'blocked'), ('Good Game', 'ok'), ('Other', '')]" ] && grep -rq obBadge $DM/Modals/DLauncherV2 \
     && pass "anti-cheat badges" || fail "anti-cheat badges broken"
 rm -rf "$AH"
+grep -q 'g.open_at' $HY/positions.lua && grep -qa open_over_parent /usr/lib64/hyprland/plugins/genie.so && pass "window placement" || fail "window placement broken"
+[ "$(grep -c obMounts $DM/Services/DgopService.qml)" = 3 ] && pass "disk tile" || fail "disk tile broken"
 [ -f $HY/focus.lua ] && grep -q 'hypr/focus.lua' $HY/hyprland.lua && [ -f $DM/Services/ObFocusTimer.qml ] && [ -f /etc/xdg/quickshell/dms-plugins/obStudyMode/FocusPanel.qml ] \
     && grep -q obFocus $DM/Modules/DIsland/Activities/HomeCompact.qml && pass "focus timer" || fail "focus timer broken"
 
@@ -255,8 +257,8 @@ grep -q "id: obGlow" /usr/share/quickshell/dms/Modules/Lock/Widgets/LockAuthWidg
 bash -n /usr/libexec/obsidian-bloom/login-intro && grep -q 'dms:dankisland' /usr/share/obsidian-bloom/intro/shell.qml \
     && grep -q login-intro /usr/share/obsidian-bloom/hypr/hyprland.lua && grep -q 'ob:(intro|swap)' /usr/share/obsidian-bloom/hypr/hyprland.lua \
     && pass "login bloom" || fail "login bloom"
-bash -n /usr/libexec/obsidian-bloom/ob-sound && bash -n /usr/libexec/obsidian-bloom/ob-device-sounds \
-    && [ -r /usr/share/sounds/freedesktop/stereo/screen-capture.oga ] && [ -r /usr/share/sounds/ocean/stereo/device-added.oga ] \
+[ -x /usr/libexec/obsidian-bloom/dnd-sync ] && bash -n /usr/libexec/obsidian-bloom/dnd-sync && bash -n /usr/libexec/obsidian-bloom/ob-sound && bash -n /usr/libexec/obsidian-bloom/ob-device-sounds \
+    && [ -r /usr/share/sounds/freedesktop/stereo/screen-capture.oga ] && [ -r /usr/share/sounds/ocean/stereo/device-added.oga ] && [ -r /usr/share/sounds/ocean/stereo/alarm-clock-elapsed.oga ] \
     && grep -q ob-device-sounds /usr/share/obsidian-bloom/hypr/hyprland.lua \
     && pass "UI sounds" || fail "UI sounds"
 grep -q '^export XDG_CURRENT_DESKTOP="Hyprland:Obsidian"' /usr/bin/obsidian-bloom-session \
