@@ -9,12 +9,18 @@
 //   hl.plugin.genie.restore(window_or_address)  -> true if the animation started
 //   hl.plugin.genie.duration("minimize"|"restore") -> ms, so the glue hides the window at the right moment
 //   hl.plugin.genie.tune({ minimizeMs = 420, ... }) -> change the motion live (motion picker)
+//   hl.plugin.genie.opening(window) -> { kind = "app"|"dialog"|"small", minw, minh, maxw, maxh } (0 = no limit)
+//   hl.plugin.genie.open_at(window, x, y, w, h) -> first box, monitor-local; only inside "window.open_early", where
+//     Hyprland hasn't placed the window yet, so it appears there instead of jumping there (positions.lua)
+//   hl.plugin.genie.open_over_parent(window) -> a dialog opens centred on its app's window, on that window's monitor
 // The glue moves the window to/from the hidden workspace; this plugin only draws.
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/desktop/view/window/WindowEffectsController.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
+#include <hyprland/src/desktop/rule/windowRule/WindowRuleApplicator.hpp>
+#include <hyprland/src/workspace/AbstractWorkspace.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/animation/AnimationManager.hpp>
@@ -28,6 +34,7 @@
 #include <lua.hpp>
 
 #include <chrono>
+#include <cmath>
 #include <format>
 #include <string>
 
@@ -297,6 +304,57 @@ static int luaTune(lua_State* L) {
     return 0;
 }
 
+static int luaOpening(lua_State* L) {
+    const auto PWINDOW = windowFromLua(L);
+    if (!PWINDOW)
+        return 0;
+    const auto TRAITS = PWINDOW->backend().traits();
+    const auto HINTS  = PWINDOW->backend().geometryHints(Desktop::View::eBackendState::BACKEND_STATE_CURRENT);
+    const bool DIALOG = !!PWINDOW->backend().parent();
+    const bool SMALL  = TRAITS.overrideRedirect || TRAITS.modal || TRAITS.transient || TRAITS.suggestsFloat || TRAITS.suggestsNoBorder;
+    lua_createtable(L, 0, 5);
+    lua_pushstring(L, DIALOG ? "dialog" : SMALL ? "small" : "app");
+    lua_setfield(L, -2, "kind");
+    const auto num = [L](const char* key, double v) {
+        lua_pushnumber(L, std::isfinite(v) && v > 1 && v < 32000 ? v : 0);
+        lua_setfield(L, -2, key);
+    };
+    const auto MIN = HINTS.minSize.value_or(Vector2D{}), MAX = HINTS.maxSize.value_or(Vector2D{});
+    num("minw", MIN.x);
+    num("minh", MIN.y);
+    num("maxw", MAX.x);
+    num("maxh", MAX.y);
+    return 1;
+}
+
+static int luaOpenAt(lua_State* L) {
+    const auto PWINDOW = windowFromLua(L);
+    if (!PWINDOW || !PWINDOW->m_ruleApplicator)
+        return 0;
+    const auto I  = [L](int n) { return std::format("{}", (int)luaL_checknumber(L, n)); };
+    auto&      st = PWINDOW->m_ruleApplicator->static_;
+    st.position   = Math::SExpressionVec2{.x = I(2), .y = I(3)};
+    st.size       = Math::SExpressionVec2{.x = I(4), .y = I(5)};
+    st.center     = false;
+    return 0;
+}
+
+static int luaOpenOverParent(lua_State* L) {
+    const auto PWINDOW = windowFromLua(L);
+    const auto PARENT  = PWINDOW ? PWINDOW->backend().parent() : nullptr;
+    // a minimized or hidden parent: leave the dialog where it would open by itself (centred, visible)
+    if (!PARENT || !PWINDOW->m_ruleApplicator || !PARENT->m_workspace || !PARENT->m_workspace->visible() ||
+        PARENT->m_workspace->type() == Workspace::eWorkspaceType::SPECIAL) {
+        lua_pushboolean(L, false);
+        return 1;
+    }
+    PWINDOW->m_workspace                       = PARENT->m_workspace;
+    PWINDOW->m_monitor                         = PARENT->m_monitor;
+    PWINDOW->m_ruleApplicator->static_.center  = false; // Hyprland's own default is the middle of the parent
+    lua_pushboolean(L, true);
+    return 1;
+}
+
 APICALL EXPORT std::string PLUGIN_API_VERSION() {
     return HYPRLAND_API_VERSION;
 }
@@ -311,6 +369,9 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     HyprlandAPI::addLuaFunction(PHANDLE, "genie", "restore", luaRestore);
     HyprlandAPI::addLuaFunction(PHANDLE, "genie", "duration", luaDuration);
     HyprlandAPI::addLuaFunction(PHANDLE, "genie", "tune", luaTune);
+    HyprlandAPI::addLuaFunction(PHANDLE, "genie", "opening", luaOpening);
+    HyprlandAPI::addLuaFunction(PHANDLE, "genie", "open_at", luaOpenAt);
+    HyprlandAPI::addLuaFunction(PHANDLE, "genie", "open_over_parent", luaOpenOverParent);
     g_tickListener = Event::bus()->m_events.tick.listen([] { tickAll(); });
     return {"genie", "Genie minimize/restore into the dock bulge (Obsidian Bloom)", "Obsidian Bloom", "0.2"};
 }
