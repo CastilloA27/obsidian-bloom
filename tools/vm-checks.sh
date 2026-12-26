@@ -16,6 +16,9 @@ shot 01-login
 want "Hyprland config has no errors" 'hyprctl configerrors | tr -d "[:space:]"' ""
 want "3 plugins loaded" 'hyprctl plugin list | grep -c "^Plugin"' 3
 want "bar, dock and bulge are up" 'for n in quickshell dms:dock ob:bulge; do hyprctl layers | grep -q "namespace: $n" && printf y; done' yyy
+# D-Bus starts before Hyprland, as Instant Replay's recorder and remote shells do: one Vulkan program without this
+# setting empties NVIDIA's shared shader folder once a big game's part is over 1 GB.
+want "background services keep big shader caches" 'tr "\0" "\n" </proc/$(systemctl --user show -p MainPID --value dbus-broker)/environ | grep -c "^__GL_SHADER_DISK_CACHE_S"' 2
 
 q 'for a in $(hyprctl clients -j | jq -r ".[].address"); do hyprctl dispatch "hl.dsp.window.close({window=\"address:$a\"})"; done' >/dev/null; sleep 3
 W=6 input key super+return
