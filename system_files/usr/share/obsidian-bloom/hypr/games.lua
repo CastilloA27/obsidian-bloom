@@ -16,12 +16,6 @@ local CONF = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config"))
 local DEFAULT = { monitor = "main", refresh = "max", vrr = "on", game_mode = "on", pause_downloads = "on" }
 local DOWNLOADS = "/usr/libexec/obsidian-bloom/game-downloads "
 
--- Steam/Proton (steam_app_*), gamescope, and Wine/Proton games from Heroic or a script (class *.exe)
-function G.is_game(w)
-    local c = string.lower(w.class or w.initial_class or "")
-    return (c:find("^steam_app_") or c:find("^gamescope") or c:find("%.exe$") or c:find("fortnite")) ~= nil
-end
-
 local function read_conf()
     local sections, cur = {}, nil
     local f = io.open(CONF)
@@ -37,6 +31,16 @@ local function read_conf()
     end
     f:close()
     return sections
+end
+
+-- Steam/Proton (steam_app_*), gamescope, and Wine/Proton games from Heroic or a script (class *.exe); any window that
+-- marks itself as a game (content type, which browsers and video players don't set to "game"); and any window class
+-- with a section of its own in games.conf
+function G.is_game(w)
+    local c = string.lower(w.class or w.initial_class or "")
+    if c:find("^steam_app_") or c:find("^gamescope") or c:find("%.exe$") or c:find("fortnite") then return true end
+    if w.content_type == "game" then return true end
+    return c ~= "" and c ~= "default" and read_conf()[c] ~= nil
 end
 
 local function squeeze(s) return (s:lower():gsub("[^%w]", "")) end
