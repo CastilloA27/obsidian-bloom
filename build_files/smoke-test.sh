@@ -181,6 +181,9 @@ grep -q 'Obsidian Bloom: our sections above Applications' /usr/share/quickshell/
 grep -q '/usr/libexec/obsidian-bloom/dms-launch' /usr/share/obsidian-bloom/hypr/hyprland.lua \
     && [ "$(grep -c 'dms run -c /usr/share/quickshell/dms' /usr/libexec/obsidian-bloom/dms-launch)" = 2 ] \
     && pass "session runs the installed (patched) DMS UI" || fail "session runs the embedded DMS UI (patches ignored)"
+grep -q 'export QT_FFMPEG_DECODING_HW_DEVICE_TYPES=, OB_SHELL_VIDEO=cpu' /usr/libexec/obsidian-bloom/dms-launch \
+    && grep -q 'app-video-env.py' /usr/share/quickshell/dms/Services/SessionService.qml \
+    && pass "video wallpaper on the processor, apps keep the card" || fail "video wallpaper decoding switch missing"
 grep -q '/usr/libexec/pam_kwallet_init' /usr/share/obsidian-bloom/hypr/hyprland.lua && [ -x /usr/libexec/pam_kwallet_init ] \
     && pass "session unlocks KWallet at login" || fail "KWallet PAM unlock not started by the session"
 GH=$(mktemp -d); mkdir -p "$GH/.config/gtk-3.0"; printf '[Settings]\ngtk-decoration-layout=icon:minimize,maximize,close\n' > "$GH/.config/gtk-3.0/settings.ini"

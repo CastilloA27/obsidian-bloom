@@ -3,6 +3,9 @@
 #   qt-icon-lock.so    one icon lookup at a time; without it the shell can crash while many icons load (login)
 #   qt-max-refresh.so  animate at the fastest monitor's refresh rate instead of the primary screen's
 # Off switches: touch ~/.local/state/obsidian-bloom/no-qt-max-refresh (or no-qt-icon-lock)
+# Video wallpapers are decoded on the processor: on an NVIDIA card the video unit keeps the whole card at full clock
+# (measured idle: 49 W -> 33 W, 490 MB less card memory, +6 % of one core with a 540p wallpaper on three monitors).
+# For very large wallpaper videos: touch ~/.local/state/obsidian-bloom/card-video. Apps don't inherit this (app-video-env.py).
 LIB=/usr/lib64/obsidian-bloom
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom"
 rate=$(hyprctl monitors -j 2>/dev/null | python3 -c 'import sys,json
@@ -13,6 +16,9 @@ pre=()
 if [ -f "$LIB/qt-max-refresh.so" ] && [ -n "$rate" ] && [ ! -e "$STATE/no-qt-max-refresh" ]; then
     pre+=("$LIB/qt-max-refresh.so")
     export OB_QT_REFRESH_RATE="$rate"
+fi
+if [ -z "${QT_FFMPEG_DECODING_HW_DEVICE_TYPES+x}" ] && [ ! -e "$STATE/card-video" ]; then
+    export QT_FFMPEG_DECODING_HW_DEVICE_TYPES=, OB_SHELL_VIDEO=cpu
 fi
 if [ ${#pre[@]} -gt 0 ]; then
     exec env LD_PRELOAD="$(IFS=:; echo "${pre[*]}")" dms run -c /usr/share/quickshell/dms
