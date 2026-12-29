@@ -130,11 +130,11 @@ q 'hyprctl eval "OB.set_motion(\"bloom\")"' >/dev/null
 
 # Focus timer: brings Study Mode and Do Not Disturb, survives a config reload, puts both back at the end
 SM='cat ~/.local/state/obsidian-bloom/studymode; dms ipc call notifications getDoNotDisturb; jq -r .state ~/.local/state/obsidian-bloom/focus.json'
-q 'dms ipc call notifications disableDoNotDisturb; hyprctl eval "OB.focus_start(0.3)"' >/dev/null; sleep 3
+q 'dms ipc call notifications disableDoNotDisturb; hyprctl eval "OB.focus_start(0.8)"' >/dev/null; sleep 3
 want "the focus timer turns Study Mode on" "$SM" $'on\ntrue\nrunning'
 q 'hyprctl reload' >/dev/null; sleep 3
 want "a reload keeps the countdown" "$SM" $'on\ntrue\nrunning'
-sleep 15
+sleep 40
 want "the end turns Study Mode off again" "${SM%;*}" $'off\nfalse'
 sleep 8
 want "the timer goes back to idle" 'jq -r .state ~/.local/state/obsidian-bloom/focus.json' idle
