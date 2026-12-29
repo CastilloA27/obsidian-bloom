@@ -12,7 +12,7 @@ that glows on black, near-grey covers keep the brand purple) and fades Hyprland'
   (~/.local/state/obsidian-bloom/dms-song-theme.json); DMS's customThemeFile points at it while a song colour is on.
 Runs as a user service (obsidian-bloom-song-colors.service), Python stdlib + ImageMagick only.
 """
-import colorsys, hashlib, json, math, os, subprocess, sys, threading, time, urllib.request
+import colorsys, hashlib, json, math, os, signal, subprocess, sys, threading, time, urllib.request
 from pathlib import Path
 
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "obsidian-bloom"
@@ -316,6 +316,23 @@ def pick_player(states):
     return None
 
 
+def players_without_metadata():
+    """Players playerctl must not touch: it aborts (core dump) on one without the Metadata property, which is what a
+    connected Bluetooth speaker looks like (bluez's mpris-proxy) until something plays on it."""
+    pre, bad = "org.mpris.MediaPlayer2.", []
+    try:
+        out = subprocess.run(["busctl", "--user", "--acquired", "--no-legend", "list"],
+                             capture_output=True, text=True, timeout=5).stdout
+        for name in sorted({l.split()[0] for l in out.splitlines() if l.startswith(pre)}):
+            r = subprocess.run(["busctl", "--user", "get-property", name, "/org/mpris/MediaPlayer2",
+                                pre + "Player", "Metadata"], capture_output=True, text=True, timeout=5)
+            if r.returncode and "No such property" in r.stderr:
+                bad.append(name[len(pre):])
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return bad
+
+
 def main():
     hypr_load_extra()
     painter = Painter()
@@ -348,15 +365,25 @@ def main():
             return
         painter.fade_to(c)
 
+    proc, skipped = None, []
+
     def ticker():                   # idle timeout, switch on/off and Game Mode end, without player events
+        n = 0
         while True:
             time.sleep(5)
             evaluate()
+            n += 1
+            if skipped and n % 6 == 0 and proc and players_without_metadata() != skipped:
+                proc.terminate()    # a skipped player has a song now (or left): follow again with a new list
 
     threading.Thread(target=ticker, daemon=True).start()
     fmt = "{{playerName}}\t{{status}}\t{{mpris:artUrl}}"
+    crashes = 0
     while True:
-        proc = subprocess.Popen(["playerctl", "--all-players", "--follow", "metadata", "--format", fmt],
+        skipped = players_without_metadata()
+        skip = ["--ignore-player=" + ",".join(skipped)] if skipped else []
+        started = time.monotonic()
+        proc = subprocess.Popen(["playerctl", *skip, "--all-players", "--follow", "metadata", "--format", fmt],
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         for line in proc.stdout:
             parts = line.rstrip("\n").split("\t")
@@ -369,7 +396,8 @@ def main():
         with lock:
             states.clear()
         evaluate()
-        time.sleep(3)                # playerctl exits when the bus goes away; start again
+        crashes = crashes + 1 if proc.returncode == -signal.SIGABRT and time.monotonic() - started < 60 else 0
+        time.sleep(min(3 * 2 ** max(crashes - 1, 0), 300))   # playerctl exits when the bus goes away; start again
 
 
 if __name__ == "__main__":
