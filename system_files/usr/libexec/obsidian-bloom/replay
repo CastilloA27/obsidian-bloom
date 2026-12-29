@@ -50,7 +50,14 @@ after)  # ExecStopPost: the recorder failed before a screen was ever chosen (pic
         mkdir -p "$STATE"; touch "$STATE/replay-off"
         ICON=media-playback-stop note "Instant replay is off" "No screen was chosen. Alt+Shift+F10 turns it on and asks again."
     fi; exit 0 ;;
-end)    end_replay; exit 0 ;;   # ExecStop
+end)    # ExecStop. Stopped while the sandbox is still starting there is no recorder to end yet, and it would live on
+        # in its own scope (graphics memory and about 5 % of a game's speed): wait for it as long as the launcher runs
+    for _ in $(seq 30); do
+        [ -n "$(replay_pid)" ] && break
+        [ -n "${MAINPID:-}" ] && kill -0 "$MAINPID" 2>/dev/null || break
+        sleep 0.1
+    done
+    end_replay; exit 0 ;;
 stop)   # used by toggle and Study Mode
     systemctl --user stop obsidian-bloom-replay.service
     end_replay; rm -f "$STATE/recording"; exit 0 ;;
