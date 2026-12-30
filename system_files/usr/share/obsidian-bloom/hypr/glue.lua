@@ -200,8 +200,20 @@ hl.on("window.open", function(w)
     track(w)
 end)
 hl.on("window.fullscreen", track)
+-- Safety net: a game that is gone without its own close event (or that reported full screen once more while closing) must
+-- not leave Game Mode on
+local function forget_gone()
+    if not next(fs_games) then return end
+    local open, gone = {}, false
+    for _, w in ipairs(hl.get_windows() or {}) do open[w.address] = is_game(w) and is_fullscreen(w) end
+    for address in pairs(fs_games) do
+        if not open[address] then fs_games[address] = nil; gone = true end
+    end
+    if gone then auto_check() end
+end
 hl.on("window.close", function(w)
     if w and w.address and fs_games[w.address] ~= nil then fs_games[w.address] = nil; auto_check() end
+    hl.timer(forget_gone, { timeout = 2000, type = "oneshot" })
 end)
 
 ------------------------------------------------------------------

@@ -44,6 +44,7 @@ QtObject {
     readonly property var switches: [
         { key: "monitor", on: "main", off: "keep", icon: "monitor", text: "Open on the gaming monitor" },
         { key: "vrr", on: "on", off: "off", icon: "sync", text: "Adaptive sync (VRR)" },
+        { key: "tearing", on: "on", off: "off", icon: "bolt", text: "Tearing (less delay, not for HDR)" },
         { key: "game_mode", on: "on", off: "off", icon: "sports_esports", text: "Game Mode" },
         { key: "pause_downloads", on: "on", off: "off", icon: "downloading", text: "Pause downloads" }
     ]
@@ -148,7 +149,10 @@ QtObject {
             action: () => Quickshell.execDetached(["/usr/bin/obsidian-bloom-boot-windows"])
         }] : [];
         return windows.concat(switches.map(o => {
-            const on = setting(item.profile, o.key, o.on) !== o.off;
+            let value = setting(item.profile, o.key, o.key === "tearing" ? "auto" : o.on);
+            if (value === "auto")  // the same choice as hypr/games.lua makes
+                value = item.profile.toLowerCase().includes("fortnite") || setting(item.profile, "vrr", "on") === "off" ? "on" : "off";
+            const on = value !== o.off;
             return {
                 icon: on ? "check" : o.icon,
                 text: o.text + (on ? ": on" : ": off"),

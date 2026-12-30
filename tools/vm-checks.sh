@@ -118,6 +118,16 @@ q 'GDK_BACKEND=x11 DISPLAY=:0 setsid -f python3 /tmp/game.py steam_app_42 >/dev/
 want "a full-screen game is marked as a game" 'hyprctl clients -j | jq -r ".[]|select(.class==\"steam_app_42\")|\"\(.fullscreen) \(.contentType)\""' "2 game"
 want "Game Mode turns on with it" 'cat ~/.local/state/obsidian-bloom/gamemode' on
 want "the monitor runs at full rate during the game" "$RATE" "$MAX"
+# Tearing breaks games in HDR, so with VRR on a game's window doesn't tear; Fortnite's does, and so does one set to "on"
+TEAR='hyprctl getprop "address:$(hyprctl clients -j | jq -r ".[]|select(.class|test(\"steam_app_42|fortnite\"))|.address")" immediate | grep -oE "true|false|0|1" | sed "s/true/1/;s/false/0/"'
+want "a game doesn't tear with VRR on" "$TEAR" 0
+q 'pkill -f /tmp/game.py' >/dev/null; sleep 2
+q 'GDK_BACKEND=x11 DISPLAY=:0 setsid -f python3 /tmp/game.py fortniteclient-win64-shipping.exe >/dev/null 2>&1; sleep 5' >/dev/null
+want "Fortnite still may" "$TEAR" 1
+q 'pkill -f /tmp/game.py' >/dev/null; sleep 2
+q '/usr/libexec/obsidian-bloom/game-profile set steam_app_42 tearing on; GDK_BACKEND=x11 DISPLAY=:0 setsid -f python3 /tmp/game.py steam_app_42 >/dev/null 2>&1; sleep 5' >/dev/null
+want "a game switched to tearing does" "$TEAR" 1
+q '/usr/libexec/obsidian-bloom/game-profile reset steam_app_42' >/dev/null
 q 'pkill -f /tmp/game.py' >/dev/null
 want "Game Mode turns off after it" 'cat ~/.local/state/obsidian-bloom/gamemode' off
 want "the refresh rate goes back" "$RATE" "$LOW"
