@@ -125,7 +125,7 @@ hl.config({
             monitor_gap = 16,
             respect_gaps = true,
         },
-        allow_tearing = true,  -- only games that ask for it (window rule below)
+        allow_tearing = true,  -- only for games that games.lua picks (its "tearing" setting)
         layout = "dwindle",    -- every window floats anyway (rule below)
     },
 
@@ -223,7 +223,6 @@ hl.window_rule({
     name = "games-immediate",
     match = { class = "(?i)^(steam_app_.*|gamescope.*|fortnite.*|.*\\.exe)$" }, -- same games as games.lua (Wine/Proton: name.exe)
     content = "game",      -- adaptive sync (vrr = 3) and direct scanout (2) only act on windows marked as games; these don't mark themselves
-    immediate = true,
     no_blur = true,
     no_anim = true,
     no_dim = true,
@@ -232,7 +231,6 @@ hl.window_rule({
 hl.window_rule({
     name = "games-marked",
     match = { content = "^(game)$" },
-    immediate = true,
     no_blur = true,
     no_anim = true,
     no_dim = true,

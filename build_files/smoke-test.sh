@@ -120,6 +120,7 @@ GP=/usr/libexec/obsidian-bloom; GC=$(mktemp -d)
 grep -q 'content = "game"' /usr/share/obsidian-bloom/hypr/hyprland.lua && [ -f /usr/share/obsidian-bloom/hypr/games.lua ] \
     && XDG_CONFIG_HOME=$GC $GP/game-profile set steam_app_1 vrr off && grep -q '^vrr = off' $GC/obsidian-bloom/games.conf \
     && ! XDG_CONFIG_HOME=$GC $GP/game-profile set steam_app_1 vrr maybe 2>/dev/null \
+    && XDG_CONFIG_HOME=$GC $GP/game-profile set default tearing auto && ! XDG_CONFIG_HOME=$GC $GP/game-profile set default tearing yes 2>/dev/null \
     && XDG_RUNTIME_DIR=$GC $GP/game-downloads pause && XDG_RUNTIME_DIR=$GC $GP/game-downloads resume && [ ! -e $GC/obsidian-bloom-paused-downloads ] \
     && pass "per-game profiles" || fail "per-game profiles broken"
 rm -rf "$GC"

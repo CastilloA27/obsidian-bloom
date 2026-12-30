@@ -9,11 +9,14 @@
 --   vrr = on               on | off
 --   game_mode = on         on | off
 --   pause_downloads = on   on | off
+--   tearing = auto         auto | on | off: show frames without waiting for the screen. auto = only with VRR off, and in
+--                          Fortnite (above the screen's rate it still saves a little delay). Never for a game in HDR:
+--                          every frame's commit fails then ("Invalid argument") and the game drops to about 10 fps.
 --   [steam_app_1091500]    the same keys for one game (window class, or its name in lower case without spaces)
 
 local G = {}
 local CONF = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/obsidian-bloom/games.conf"
-local DEFAULT = { monitor = "main", refresh = "max", vrr = "on", game_mode = "on", pause_downloads = "on" }
+local DEFAULT = { monitor = "main", refresh = "max", vrr = "on", game_mode = "on", pause_downloads = "on", tearing = "auto" }
 local DOWNLOADS = "/usr/libexec/obsidian-bloom/game-downloads "
 
 local function read_conf()
@@ -82,6 +85,7 @@ end
 -- A game's first window: onto its monitor before it goes full screen, so it picks up that screen's size
 function G.opened(w)
     local p = G.profile(w)
+    set_tearing(w, p)
     if p.monitor == "keep" then return end
     local m = gaming_monitor(p.monitor)
     if m and w.monitor and w.monitor.name ~= m.name then
@@ -89,7 +93,22 @@ function G.opened(w)
     end
 end
 
-local before -- what to put back: { vrr, monitor, rate, paused }
+-- With VRR on the screen already waits for the game, so tearing only shows cut lines. Set on the window itself, so it also
+-- overrides a game that asks for tearing on its own.
+local before
+function G.tears(w, p)
+    if p.tearing ~= "auto" then return p.tearing == "on" end
+    local class = string.lower(w.class or w.initial_class or "")
+    if class:find("fortnite") then return true end
+    local vrr = before and before.vrr or hl.get_config("misc.vrr")
+    return p.vrr == "off" or vrr == 0
+end
+
+local function set_tearing(w, p)
+    hl.dispatch(hl.dsp.window.set_prop({ prop = "immediate", value = G.tears(w, p) and "1" or "0", window = "address:" .. w.address }))
+end
+
+-- before: what to put back: { vrr, monitor, rate, paused }
 
 local function set_rate(m, rate)
     hl.monitor({ output = m.name, mode = string.format("%dx%d@%.3f", m.width, m.height, rate),
@@ -97,8 +116,9 @@ local function set_rate(m, rate)
 end
 
 function G.start(w)
-    if before then return end
     local p = G.profile(w)
+    set_tearing(w, p)
+    if before then return end
     before = { vrr = hl.get_config("misc.vrr") }
     if p.vrr == "off" then hl.config({ misc = { vrr = 0 } }) end
     local m = w.monitor and hl.get_monitor(w.monitor.name)

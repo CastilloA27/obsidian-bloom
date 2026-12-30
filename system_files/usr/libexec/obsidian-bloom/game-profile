@@ -7,7 +7,8 @@
 import configparser, os, re, sys
 
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "obsidian-bloom", "games.conf")
-VALUES = {"monitor": r"main|keep|[A-Za-z0-9-]+", "refresh": "max|keep", "vrr": "on|off", "game_mode": "on|off", "pause_downloads": "on|off"}
+VALUES = {"monitor": r"main|keep|[A-Za-z0-9-]+", "refresh": "max|keep", "vrr": "on|off", "game_mode": "on|off", "pause_downloads": "on|off",
+          "tearing": "auto|on|off"}
 
 args = sys.argv[1:]
 conf = configparser.ConfigParser(default_section="\0", interpolation=None)
