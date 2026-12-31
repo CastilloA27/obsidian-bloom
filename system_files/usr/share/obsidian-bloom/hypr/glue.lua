@@ -148,13 +148,7 @@ function OB.set_game_mode(on, auto)
     if not on and OB.effects_apply then OB.effects_apply() end
     -- Do Not Disturb and the wallpaper are restored exactly as they were: if DND was already on,
     -- Game Mode leaves it on when it ends; the wallpaper path is saved before it's cleared.
-    if on then
-        hl.exec_cmd("sh -c 'cd " .. st .. "; /usr/libexec/obsidian-bloom/dnd-sync; " ..
-            "dms ipc call wallpaper get > gm-wallpaper; dms ipc call wallpaper clear'")
-    else
-        hl.exec_cmd("sh -c 'cd " .. st .. "; /usr/libexec/obsidian-bloom/dnd-sync; " ..
-            "w=$(cat gm-wallpaper 2>/dev/null); [ -f \"$w\" ] && dms ipc call wallpaper set \"$w\"; rm -f gm-wallpaper'")
-    end
+    hl.exec_cmd("/usr/libexec/obsidian-bloom/dnd-sync; /usr/libexec/obsidian-bloom/gamemode-wallpaper " .. (on and "save" or "restore"))
 end
 function OB.toggle_game_mode()
     OB.set_game_mode(read_state("gamemode", "off") ~= "on")
