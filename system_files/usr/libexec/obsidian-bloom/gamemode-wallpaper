@@ -1,0 +1,33 @@
+#!/bin/bash
+# gamemode-wallpaper save|restore: Game Mode takes the (moving) wallpaper away and puts the same one back.
+# Survives games that start and stop in quick succession and a shell that is busy or restarting:
+# one at a time (lock), a saved path is never overwritten by an empty answer, and the saved path is
+# only forgotten once the shell reports the wallpaper back.
+set -u
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/obsidian-bloom
+SAVED=$STATE/gm-wallpaper
+ipc() { timeout 5 dms ipc call wallpaper "$@" 2>/dev/null; }
+playing() { [ "$(cat "$STATE/gamemode" 2>/dev/null)" = on ]; }
+exec 9>"$STATE/gm-wallpaper.lock"
+flock -w 90 9 || exit 1
+case ${1:-} in
+    save)
+        playing || exit 0   # already over again
+        cur=$(ipc get)
+        [ -f "$cur" ] && printf '%s\n' "$cur" > "$SAVED"
+        [ -s "$SAVED" ] && ipc clear >/dev/null
+        ;;
+    restore)
+        want=$(cat "$SAVED" 2>/dev/null)
+        [ -f "$want" ] || { rm -f "$SAVED"; exit 0; }
+        for _ in $(seq 60); do
+            playing && exit 0   # the next game started: its end puts the wallpaper back
+            ipc set "$want" >/dev/null
+            sleep 0.3
+            [ "$(ipc get)" = "$want" ] && { rm -f "$SAVED"; exit 0; }
+            sleep 1
+        done
+        exit 1
+        ;;
+    *) echo "usage: gamemode-wallpaper save|restore" >&2; exit 2 ;;
+esac
